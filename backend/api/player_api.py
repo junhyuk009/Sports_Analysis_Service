@@ -6,9 +6,7 @@ import requests
 from dotenv import load_dotenv
 
 
-# --------------------------------------------------
 # 1. 환경 설정
-# --------------------------------------------------
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -17,19 +15,14 @@ load_dotenv(ROOT_DIR / ".env")
 API_KEY = os.getenv("GOAL_API_KEY")
 GOAL_API_URL = os.getenv("GOAL_API_URL")
 
-
-# --------------------------------------------------
 # 2. API 인증 헤더
-# --------------------------------------------------
 
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}"
 }
 
 
-# --------------------------------------------------
 # 3. API 설정 확인
-# --------------------------------------------------
 
 def check_api_settings():
 
@@ -40,9 +33,7 @@ def check_api_settings():
         raise ValueError("GOAL_API_URL이 없습니다.")
 
 
-# --------------------------------------------------
 # 4. 특정 팀의 선수 목록 조회
-# --------------------------------------------------
 
 def get_team_players(team_id):
 
@@ -78,9 +69,7 @@ def get_team_players(team_id):
     return players
 
 
-# --------------------------------------------------
 # 5. 직접 실행 테스트
-# --------------------------------------------------
 
 if __name__ == "__main__":
 

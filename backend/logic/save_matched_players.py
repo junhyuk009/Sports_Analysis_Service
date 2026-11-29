@@ -8,9 +8,7 @@ from backend.api.player_api import get_team_players
 from backend.logic.player_matching import match_team_players
 
 
-# --------------------------------------------------
 # 1. SQL 파일 읽기
-# --------------------------------------------------
 
 def load_sql(filename):
 
@@ -29,10 +27,7 @@ def load_sql(filename):
 
         return file.read()
 
-
-# --------------------------------------------------
 # 2. DB 선수 조회
-# --------------------------------------------------
 
 def get_db_players():
 
@@ -61,9 +56,7 @@ def get_db_players():
     return players
 
 
-# --------------------------------------------------
 # 3. 팀 ID별 선수 그룹화
-# --------------------------------------------------
 
 def group_players_by_team(players):
 
@@ -84,9 +77,7 @@ def group_players_by_team(players):
     return team_groups, no_team_id_players
 
 
-# --------------------------------------------------
 # 4. 팀별 API 조회 및 선수 매칭
-# --------------------------------------------------
 
 def match_all_players(team_groups):
 
@@ -175,9 +166,7 @@ def match_all_players(team_groups):
     return all_results, api_error_teams
 
 
-# --------------------------------------------------
 # 5. 매칭 결과 통계
-# --------------------------------------------------
 
 def print_matching_summary(
     all_results,
@@ -202,9 +191,7 @@ def print_matching_summary(
     print(f"API 조회 오류 팀: {len(api_error_teams)}개")
 
 
-# --------------------------------------------------
 # 6. 매칭 선수 DB 저장
-# --------------------------------------------------
 
 def save_matched_players(matched_results):
 
@@ -269,9 +256,7 @@ def save_matched_players(matched_results):
     print(f"저장된 선수: {save_count}명")
 
 
-# --------------------------------------------------
 # 7. 전체 실행
-# --------------------------------------------------
 
 def main():
 

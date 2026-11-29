@@ -3,9 +3,7 @@ import re
 import unicodedata
 
 
-# --------------------------------------------------
 # 1. 선수 이름 정규화
-# --------------------------------------------------
 
 def normalize_player_name(name):
 
@@ -32,9 +30,7 @@ def normalize_player_name(name):
     return name
 
 
-# --------------------------------------------------
 # 2. 팀별 선수 매칭
-# --------------------------------------------------
 
 def match_team_players(csv_players, api_players, team_id):
 
@@ -80,9 +76,7 @@ def match_team_players(csv_players, api_players, team_id):
             # API 선수 ID 기준 중복 제거
             candidates[str(api_id)] = api_player
 
-        # ------------------------------------------
         # 매칭 결과 생성
-        # ------------------------------------------
 
         if len(candidates) == 1:
 
