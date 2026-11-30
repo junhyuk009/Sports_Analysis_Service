@@ -177,13 +177,13 @@ with left:
         "내 팀의 소식부터 경기 예측까지, "
         "축구의 모든 순간을 함께하세요."
     )
-
-    st.write("")
+    # st.write("")
     st.subheader("THIS IS YOUR HOME.")
     st.write("PREMIER LEAGUE")
-    st.info(
-        "이 영역에는 추후 축구장 이미지와 "
-        "서비스 소개 콘텐츠를 추가할 예정입니다."
+    st.image(
+        "pages/Premier-League-Transparent-Free-PNG.png",
+        width= 400,
+        use_container_width=False
     )
 
 # 오른쪽 : 로그인 UI
@@ -276,3 +276,4 @@ with right:
     st.caption(
         "※ 아이디 및 비밀번호 찾기는 추후 구현 예정입니다."
     )
+    st.caption("회원 가입시 인증 추가 // 보완점")

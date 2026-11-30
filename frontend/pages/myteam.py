@@ -129,7 +129,7 @@ else:
                         # 팀 변경 모드 종료
                         st.session_state.change_my_team = False
 
-                        st.success("MY TEAM이 설정되었습니다.")
+                        # st.success("MY TEAM이 설정되었습니다.")
                         st.rerun()
 
             # 기존 팀이 있는 경우 취소 버튼 표시
