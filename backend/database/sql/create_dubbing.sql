@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS dubbing ( --perso api를 위한 원본 url DB 저장
     dubbing_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_seq VARCHAR(100), -- 프로젝트 ID
-    media_seq VARCHAR(100),
+    project_seq INTEGER, -- 프로젝트 ID
+    media_seq INTEGER,
     source_url TEXT NOT NULL, -- api로 호출한 원본영상 url
     result_url TEXT, -- 더빙 완료 영상
     language VARCHAR(20), -- 원본 언어
