@@ -14,7 +14,7 @@ if str(ROOT_DIR) not in sys.path:
 # 기존 DB 설정 재사용
 from backend.database.db import DATABASE_URL, SQL_DIR
 
-# 1. Streamlit 기본 설정
+# Streamlit 기본 설정
 st.set_page_config(
     page_title="축구 승부 예측 서비스",
     page_icon="⚽",
@@ -33,6 +33,7 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
+
 
 @st.dialog("회원가입")
 def signup_dialog():
@@ -81,7 +82,8 @@ def signup_dialog():
             except Exception as e:
                 st.error(f"회원가입 오류: {e}")
 
-# 2. 로그인 처리
+
+# 로그인 처리
 def login_user(username, password):
 
     if not DATABASE_URL:
@@ -89,6 +91,7 @@ def login_user(username, password):
 
     # 기존 login_user.sql 파일 읽기
     sql_path = SQL_DIR / "login_user.sql"
+
     with open(sql_path, "r", encoding="utf-8") as file:
         sql = file.read()
 
@@ -120,43 +123,52 @@ def login_user(username, password):
 
     return None
 
-# 3. 로그인 상태 초기화
+
+# 사용자가 선택한 MY TEAM ID 조회
+def get_my_team_external_id(user_id):
+
+    sql_path = SQL_DIR / "get_user_team.sql"
+
+    with open(sql_path, "r", encoding="utf-8") as file:
+        sql = file.read()
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        user_team = conn.execute(
+            sql,
+            (user_id,)
+        ).fetchone()
+
+    # 팀을 아직 선택하지 않은 경우
+    if user_team is None:
+        return None
+
+    return user_team[0]
+
+
+# 로그인 상태 초기화
 if "login_user" not in st.session_state:
     st.session_state.login_user = None
+
+if "nickname" not in st.session_state:
+    st.session_state.nickname = None
 
 if "guest" not in st.session_state:
     st.session_state.guest = False
 
-# 4. 로그인 성공 화면
-if st.session_state.login_user:
-    st.title("로그인 성공")
-    st.success(
-        f"{st.session_state.login_user['nickname']}님 환영합니다!"
-    )
+if "my_team_external_id" not in st.session_state:
+    st.session_state.my_team_external_id = None
 
-    if st.button("로그아웃"):
-        st.session_state.login_user = None
-        st.rerun()
+if "change_my_team" not in st.session_state:
+    st.session_state.change_my_team = False
 
-    st.stop()
 
-# 5. 비회원 화면
-if st.session_state.guest:
-    st.title("비회원으로 입장했습니다.")
-
-    if st.button("로그인 화면으로 돌아가기"):
-        st.session_state.guest = False
-        st.rerun()
-
-    st.stop()
-
-# 6. 좌우 화면 분할
+# 좌우 화면 분할
 left, right = st.columns(
     [1.25, 1],
     gap="large"
 )
 
-# 7. 왼쪽 : 서비스 소개
+# 왼쪽 : 서비스 소개
 with left:
     st.caption("YOUR CLUB. YOUR GAME.")
     st.title("경기가 끝나도,")
@@ -174,7 +186,7 @@ with left:
         "서비스 소개 콘텐츠를 추가할 예정입니다."
     )
 
-# 8. 오른쪽 : 로그인 UI
+# 오른쪽 : 로그인 UI
 with right:
     st.caption("KICK OFF")
     st.header("반가워요, 축구 팬!")
@@ -208,25 +220,48 @@ with right:
                     username.strip(),
                     password
                 )
+
                 if user:
+                    # 로그인 사용자 정보 저장
                     st.session_state.login_user = user
-                    st.rerun()
+                    st.session_state.nickname = user["nickname"]
+
+                    # 회원 로그인 상태 설정
+                    st.session_state.guest = False
+                    st.session_state.change_my_team = False
+
+                    # DB에서 기존 MY TEAM ID 조회
+                    my_team_id = get_my_team_external_id(user["user_id"])
+
+                    # 세션에 MY TEAM ID 저장
+                    st.session_state.my_team_external_id = my_team_id
+
+                    # MY TEAM 페이지 이동
+                    st.switch_page("pages/myteam.py")
+
                 else:
                     st.error(
                         "아이디 또는 비밀번호가 올바르지 않습니다."
                     )
+
             except Exception as e:
                 st.error(f"로그인 처리 오류: {e}")
 
-    # 9. 비회원 / 회원가입 버튼
+    # 비회원 / 회원가입 버튼
     col1, col2 = st.columns(2)
+
     with col1:
         if st.button(
             "비회원 로그인",
             use_container_width=True
         ):
+            st.session_state.login_user = None
+            st.session_state.nickname = None
+            st.session_state.my_team_external_id = None
             st.session_state.guest = True
-            st.rerun()
+            st.session_state.change_my_team = False
+
+            st.switch_page("pages/myteam.py")
 
     with col2:
         if st.button(
@@ -235,7 +270,7 @@ with right:
         ):
             signup_dialog()
 
-    # 10. 기타 안내
+    # 기타 안내
     st.write("")
     st.caption("아이디 찾기  |  비밀번호 찾기")
     st.caption(
