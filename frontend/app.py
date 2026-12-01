@@ -4,6 +4,7 @@ from pathlib import Path
 import bcrypt
 import psycopg
 import streamlit as st
+from common.style import hide_sidebar
 
 # 프로젝트 루트 경로
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -21,19 +22,7 @@ st.set_page_config(
     layout="wide"
 )
 
-# 기본 사이드바 숨기기
-st.markdown("""
-    <style>
-        [data-testid="stSidebar"] {
-            display: none;
-        }
-
-        [data-testid="collapsedControl"] {
-            display: none;
-        }
-    </style>
-""", unsafe_allow_html=True)
-
+hide_sidebar() # 사이드바 숨김
 
 @st.dialog("회원가입")
 def signup_dialog():
@@ -181,7 +170,7 @@ with left:
     st.subheader("THIS IS YOUR HOME.")
     st.write("PREMIER LEAGUE")
     st.image(
-        "pages/Premier-League-Transparent-Free-PNG.png",
+        "image/Premier-League-Transparent-Free-PNG.png",
         width= 400,
         use_container_width=False
     )
