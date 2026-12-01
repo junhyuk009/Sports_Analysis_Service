@@ -117,6 +117,7 @@ async def upload_video(url):
             'sttMode': False
         },
     )
+    # media_seq
     return result['seq']
 
 # 초기화
