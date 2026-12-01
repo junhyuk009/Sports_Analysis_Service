@@ -1,4 +1,4 @@
-# 리그 팀&순위 페이지 >> 팀 상세 정보 페이지
+# 리그 팀&순위 페이지 <<>> 팀 상세 정보 페이지
 import streamlit as st
 import psycopg
 from pathlib import Path
