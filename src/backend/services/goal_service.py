@@ -5,7 +5,8 @@ from fastapi import HTTPException
 from src.backend.core.config import (
     GOAL_API_KEY,
     GOAL_BASE_URL,
-    GOAL_HEADERS
+    GOAL_HEADERS,
+    GOAL_EPL_LEAGUE_ID  # [추가]
 )
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -28,8 +29,8 @@ def parse_response(response: httpx.Response) -> dict:
             detail={
                 'code': err.get('code', ''),
                 'detailCode': err.get('detailCode', ''),
-                'message': err.get('message', err.get('detail',
-                                                    '외부 routers 오류')),
+                'message': err.get('message', err.get('error', err.get('detail',
+                                                    '외부 routers 오류'))),
             },
         )
     if not isinstance(data, dict):
@@ -64,6 +65,7 @@ async def get_league():
 async def get_epl():
     leagues = await get_league()
 
+    epl_id = None  # [수정] 못 찾았을 때 UnboundLocalError 방지
 
     for league in leagues:
         if league.get('name') == 'Premier League' and league.get('countryName') == 'England':
@@ -214,6 +216,79 @@ async def team_fixtures():
     )
 
     return recent_matches
+
+# [추가] EPL 리그 ID 찾기
+# .env 의 GOAL_EPL_LEAGUE_ID 가 있으면 그 값, 없으면 get_epl()과 같은 방식(이름)으로 찾는다
+# 한 번 찾으면 서버가 켜져 있는 동안 저장해 두고 재사용
+_epl_id_cache = {}
+
+async def get_epl_id() -> str:
+    if GOAL_EPL_LEAGUE_ID:
+        return GOAL_EPL_LEAGUE_ID
+    if 'id' in _epl_id_cache:
+        return _epl_id_cache['id']
+
+    result = await goal_call('GET', '/leagues', params={'search': 'Premier League', 'limit': 100})
+    leagues = result.get('data', []) or await get_league()
+
+    for league in leagues:
+        if league.get('name') == 'Premier League' and league.get('countryName') == 'England':
+            _epl_id_cache['id'] = str(league.get('id'))
+            print(f"[리그] EPL 리그 ID: {_epl_id_cache['id']}")
+            return _epl_id_cache['id']
+
+    raise HTTPException(404, 'EPL 리그를 찾을 수 없습니다')
+
+# [추가] 페이지를 끝까지 돌며 data 모으기 (한 번에 최대 100개)
+async def get_all_pages(path: str, params: dict) -> list:
+    items = []
+    offset = 0
+
+    for _ in range(20):
+        result = await goal_call(
+            'GET', path, params={**params, 'limit': 100, 'offset': offset}
+        )
+        data = result.get('data', [])
+        items.extend(data)
+
+        pagination = result.get('pagination') or {}
+        if not pagination.get('hasMore') or not data:
+            break
+        offset += len(data)
+
+    return items
+
+# [추가] 기간 지정 EPL 전체 일정
+# 1) 리그 단위 조회 /leagues/{id}/fixtures (1~2번 호출)
+# 2) 404 가 나오면 기존 team_fixtures 처럼 팀별 조회 /teams/{id}/fixtures
+# date_from, date_to: 'YYYY-MM-DD' (UTC 기준 날짜)
+# team_ids: DB teams 테이블의 팀 ID 목록 (2번 방식에서 사용)
+async def league_fixtures(date_from: str, date_to: str, team_ids: list | None = None) -> list:
+    epl_id = await get_epl_id()
+    params = {'from': date_from, 'to': date_to}
+
+    try:
+        matches = await get_all_pages(f'/leagues/{epl_id}/fixtures', params)
+        print(f'[일정] 리그 단위 조회 성공: {len(matches)}경기')
+        return matches
+    except HTTPException as error:
+        if error.status_code != 404:
+            raise
+        print('[일정] 리그 단위 조회 404 → 팀별 조회로 전환')
+
+    if not team_ids:
+        raise HTTPException(404, '팀 데이터가 없습니다. team_logic 으로 팀을 먼저 저장해주세요')
+
+    matches = {}
+    for team_id in team_ids:
+        for match in await get_all_pages(f'/teams/{team_id}/fixtures', params):
+            # EPL 경기만 (FA컵, 챔스 등 제외) / 홈·원정 양쪽에서 같은 경기가 나오므로 id 로 중복 제거
+            is_epl = match.get('leagueId') == epl_id or match.get('leagueName') == 'Premier League'
+            if is_epl and match.get('id'):
+                matches[match['id']] = match
+
+    print(f'[일정] 팀별 조회 성공: 팀 {len(team_ids)}개, {len(matches)}경기')
+    return list(matches.values())
 
 # 실시간 경기 ID 추출
 async def live_matches():

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 # 1. 환경 설정
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = Path(__file__).resolve().parents[3]
 
 load_dotenv(ROOT_DIR / ".env")
 

@@ -1,6 +1,6 @@
 # api에서 팀데이터를 가져와 teams테이블에 저장
-from backend.api.team_api import get_premier_league_teams
-from backend.database.db import save_teams
+from src.backend.api.team_api import get_premier_league_teams
+from src.backend.database.db import save_teams
 
 
 def update_teams():

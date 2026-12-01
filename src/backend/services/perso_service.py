@@ -117,6 +117,7 @@ async def upload_video(url):
             'sttMode': False
         },
     )
+    # media_seq
     return result['seq']
 
 # 초기화
@@ -127,7 +128,7 @@ async def initialize_queue():
     )
 
 # 더빙 요청 본문 만들고 첫 projectSeq반환
-async def dubbing(media_seq):
+async def dubbing(media_seq: int, target_language: str):
     result = await perso_call(
         'POST',
         f'/video-translator/api/v1/projects/spaces/{PERSO_SPACE_SEQ}/translate',
@@ -135,7 +136,9 @@ async def dubbing(media_seq):
             'mediaSeq': media_seq,
             'isVideoProject': True,
             'sourceLanguageCode': 'auto',
-            'targetLanguages': [{'languageCode': 'ko'}],
+            'targetLanguages': [
+                {'languageCode': target_language}
+            ],
             'numberOfSpeakers': 1,
             'preferredSpeedType': 'GREEN',
             'withLipSync': False,
@@ -145,19 +148,24 @@ async def dubbing(media_seq):
     return result['result']['startGenerateProjectIdList'][0]
 
 # 더빙 생성 요청
-async def create_dubbing(video_url):
+async def create_dubbing(video_url, target_language='ko'):
     metadata = await get_metadata(video_url)
+
     validation = await validate_video(metadata)
+
     if not validation.get("status"):
         raise HTTPException(422, "영상 유효성 검사 실패")
 
     media_seq = await upload_video(video_url)
+
     await initialize_queue()
-    project_seq = await dubbing(media_seq)
+
+    project_seq = await dubbing(media_seq, target_language)
 
     return {
         "mediaSeq": media_seq,
         "projectSeq": project_seq,
+        'targetLanguageCode': target_language,
         "status": "requested"
     }
 
