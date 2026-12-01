@@ -1,5 +1,6 @@
 # perso_service.py
 # 페르소 url 더빙 -> url
+import asyncio
 
 import httpx
 from fastapi import HTTPException
@@ -52,6 +53,27 @@ async def perso_call(method: str, path: str, *, params=None, json=None) -> dict:
     except httpx.RequestError as exc:
         raise HTTPException(502, 'Perso routers 연결 오류') from exc
     return parse_response(response)
+
+# 1) 더빙 가능 언어
+async def get_languages():
+    languages = await perso_call(
+        'GET',
+        '/video-translator/api/v1/languages'
+    )
+
+    data = languages.get('languages')
+
+    results = []
+
+    for lang in data:
+        results.append({
+            'code': lang.get('code'),
+            'name': lang.get('name'),
+            'supportedTtsModels': lang.get('supportedTtsModels', '')
+        })
+
+    return results
+
 
 # 1. 외부영상 메타데이터 가져오기
 async def get_metadata(url):
@@ -165,55 +187,3 @@ async def get_result_url(project_seq):
     if path.startswith("https://"):
         return path
     return PERSO_MEDIA_URL + quote("/" + path.lstrip("/"), safe="/%")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
