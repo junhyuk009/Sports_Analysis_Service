@@ -3,6 +3,4 @@
 
 UPDATE dubbing
 SET status = %s
-
--- dubbing_id -> project_seq 수정
-WHERE project_seq = %s;
+WHERE dubbing_id = %s;
