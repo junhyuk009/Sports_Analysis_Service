@@ -97,7 +97,6 @@ async def save_dubbing(
                 sql_text('insert_dubbing.sql'),
                 params
             )
-            await cur.execute(sql_text('insert_dubbing.sql'), (project_seq, media_seq, source_url, language, target_language))
 
     return project_seq
 

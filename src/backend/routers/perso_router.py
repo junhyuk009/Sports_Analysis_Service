@@ -1,6 +1,7 @@
 # perso_router.py
 
 import requests
+from typing import Literal
 from fastapi import APIRouter, HTTPException,  FastAPI
 from pydantic import BaseModel, HttpUrl
 from src.backend.services import perso_service
@@ -17,6 +18,8 @@ perso_router = APIRouter(
 
 class DubbingRequest(BaseModel):
     url: HttpUrl
+    # [추가]
+    target_language: Literal["ko", "en", "ja", "es"] = "ko"
 
 # 더빙 등록
 @perso_router.post('/dubbing', status_code=201)
@@ -29,7 +32,8 @@ async def create_dubbing(request: DubbingRequest):
     await rep.save_dubbing(
         project_seq = result['projectSeq'],
         media_seq = result['mediaSeq'],
-        source_url = str(request.url)
+        source_url = str(request.url),
+        target_language = request.target_language
     )
 
     return result
