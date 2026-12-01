@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 
 # project2 폴더 경로
-ROOT_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = Path(__file__).resolve().parents[3]
 
 # project2/.env 불러오기
 load_dotenv(ROOT_DIR / ".env")
@@ -15,7 +15,7 @@ load_dotenv(ROOT_DIR / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 # SQL 파일 폴더
-SQL_DIR = Path(__file__).parent / "sql"
+SQL_DIR = Path(__file__).resolve().parent / "sql"
 
 
 def execute_sql(filename):
