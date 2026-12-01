@@ -7,8 +7,12 @@ AI 검색 FastAPI 라우터
 """
 import os
 from pathlib import Path
-import psycopg
 from fastapi import APIRouter, HTTPException, Query, status
+
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
 
 # 스키마 및 서비스 함수 임포트
 from src.backend.schemas.ai_search_schema import (
@@ -41,7 +45,7 @@ def load_sql(filename: str) -> str:
 
 # DB에 질의응답 기록 저장 (insert_search_history.sql)
 def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
-    if not DATABASE_URL or not user_id:
+    if not psycopg or not DATABASE_URL or not user_id:
         return
     try:
         sql = load_sql("insert_search_history.sql")
@@ -54,7 +58,7 @@ def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
 
 # DB에서 최근 질문 기록 조회 (select_search_history.sql 사용)
 def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
-    if not DATABASE_URL or not user_id:
+    if not psycopg or not DATABASE_URL or not user_id:
         return []
     try:
         sql = load_sql("select_search_history.sql")
