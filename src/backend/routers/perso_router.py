@@ -1,9 +1,10 @@
 # perso_router.py
 
 import requests
-from fastapi import APIRouter, HTTPException, status, FastAPI
+from fastapi import APIRouter, HTTPException,  FastAPI
 from pydantic import BaseModel, HttpUrl
 from src.backend.services import perso_service
+from src.backend.repositories import repository as rep
 
 PREFIX = '/video-translator/api/v1'
 
@@ -18,12 +19,20 @@ class DubbingRequest(BaseModel):
     url: HttpUrl
 
 # 더빙 등록
-@perso_router.post('/dubbing', status_code=status.HTTP_201_CREATED)
+@perso_router.post('/dubbing', status_code=201)
 async def create_dubbing(request: DubbingRequest):
     try:
-        return await perso_service.create_dubbing(str(request.url))
-    except (requests.exceptions.RequestException, ValueError):
+        result = await perso_service.create_dubbing(str(request.url))
+    except ValueError:
         raise HTTPException(422, "영상 유효성 검사 실패")
+
+    await rep.save_dubbing(
+        project_seq = result['projectSeq'],
+        media_seq = result['mediaSeq'],
+        source_url = str(request.url)
+    )
+
+    return result
 
 # 더빙 진행 상황
 @perso_router.get('/dubbing/{project_seq}/progress')
@@ -44,10 +53,17 @@ async def dubbing_result(project_seq: int):
                 'status': progress.get('progressReason'),
                 'videoUrl': None
             }
+
+        video_url = await perso_service.get_result_url(project_seq)
+        if video_url:
+            await rep.dubbing_result(
+                project_seq=project_seq,
+                result_url=video_url
+            )
         return {
             'projectSeq': project_seq,
             'status': progress.get('progressReason'),
-            'videoUrl': await perso_service.get_result_url(project_seq)
+            'videoUrl': video_url
         }
     except (requests.exceptions.RequestException, ValueError):
         raise HTTPException(404, '해당 프로젝트를 찾을 수 없습니다')

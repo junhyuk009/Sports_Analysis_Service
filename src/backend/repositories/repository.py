@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from src.backend.database.connection import db_connection, sql_text
 
+# 454878
+
 def utc_datetime(match: dict) -> datetime:
     match_date = match.get('matchDate')
     match_time = match.get('matchTime')
@@ -46,7 +48,9 @@ async def save_matches(matches: list[dict]) -> int:
         except ValueError:
             continue
         home_score, away_score = match.get('homeTeamScore'), match.get('awayTeamScore')
-        score = f'{home_score}-{away_score}' if home_score is not None and away_score is not None else None
+        score = f'{home_score}-{away_score}'\
+            if home_score is not None and away_score is not None\
+            else None
 
         rows.append((
             match['id'], match.get('leagueId'), match.get('homeTeamId'), match.get('awayTeamId'),
@@ -58,10 +62,10 @@ async def save_matches(matches: list[dict]) -> int:
     return len(rows)
 
 # 경기 조회
-async def list_matches(limit: int = 10):
+async def list_matches():
     async with db_connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(sql_text('select_matches.sql'), limit)
+            await cur.execute(sql_text('select_matches.sql'))
             return await cur.fetchall()
 
 # 더빙 요청 결과 저장
@@ -75,15 +79,38 @@ async def save_dubbing(
 ):
     async with db_connection() as conn:
         async with conn.cursor() as cur:
+            params = (
+                project_seq,
+                media_seq,
+                source_url,
+                language,
+                target_language
+            )
+
+            for name, value in zip(
+                    ['project_seq', 'media_seq', 'source_url', 'language', 'target_language'],
+                    params
+            ):
+                print(name, repr(value), type(value))
+
+            await cur.execute(
+                sql_text('insert_dubbing.sql'),
+                params
+            )
             await cur.execute(sql_text('insert_dubbing.sql'), (project_seq, media_seq, source_url, language, target_language))
 
     return project_seq
 
 # 더빙 결과 저장
-async def dubbing_result(result_url: str, status='Y'):
+async def dubbing_result(project_seq: int, result_url: str):
     async with db_connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(sql_text('update_dubbing_result.sql'), (result_url, status))
+            await cur.execute(
+                sql_text('update_dubbing_result.sql'),
+                (result_url, project_seq)
+            )
+
+            return cur.rowcount > 0
 
 
 
