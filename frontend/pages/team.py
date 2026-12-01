@@ -1,3 +1,4 @@
+# 팀 상세정보 페이지 <<>> 선수 상세정보 페이지
 import streamlit as st
 import psycopg
 from pathlib import Path
@@ -7,3 +8,5 @@ from common.style import hide_sidebar
 
 show_header() # 상단 바
 hide_sidebar() # 사이드바 숨김
+
+st.title("Team Information")
