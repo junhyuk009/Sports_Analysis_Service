@@ -1,6 +1,5 @@
 # goal_service.py
 # GOAL API
-
 import httpx
 from fastapi import HTTPException
 from src.backend.core.config import (
@@ -65,7 +64,6 @@ async def get_league():
 async def get_epl():
     leagues = await get_league()
 
-    epl_id = None
 
     for league in leagues:
         if league.get('name') == 'Premier League' and league.get('countryName') == 'England':
@@ -82,7 +80,6 @@ async def get_epl():
 
     return result.get('data', [])
 
-# 득점 상위 5명 출력
 async def top_scorer():
     leagues = await get_league()
 
@@ -217,6 +214,177 @@ async def team_fixtures():
     )
 
     return recent_matches
+
+# 실시간 경기 ID 추출
+async def live_matches():
+    result = await goal_call(
+        'GET',
+        f'/fixtures/live'
+    )
+    data = result.get('data', [])
+
+    epl_matches = []
+
+    for match in data:
+        if match.get('leagueName') == 'Primera División':
+            epl_matches.append(match.get('id'))
+            break
+
+    return epl_matches
+
+# 경기 실시간 이벤트
+async def live_data():
+
+    epl_matches = await live_matches()
+
+    live_events = []
+
+    for match in epl_matches:
+        live_event = await goal_call(
+            'GET',
+            f'/fixtures/{match}/events'
+        )
+
+        live_events.extend(live_event.get('data', []))
+
+    events_data = []
+
+    for event in live_events:
+        scorer = (
+                event.get('homeScorer')
+                or event.get('awayScorer')
+        )
+
+        assist = (
+                event.get('homeAssist')
+                or event.get('awayAssist')
+        )
+
+        team = (
+            'HOME' if event.get('homeScorer')
+            else 'AWAY'
+        )
+
+        events_data.append({
+            'fixtureId': event.get('fixtureId'),
+            'time': event.get('timeNum'),
+            'type': event.get('type'),
+            'team': team,
+            'scorer': scorer,
+            'assist': assist,
+            'score': event.get('score'),
+            'half': event.get('scoreInfoTime')
+        })
+
+    events_data.sort(
+        key=lambda x: (x['fixtureId'], x['time'])
+    )
+
+    return events_data
+
+# 실시간 경기 스타팅 라인업 + 후보선수
+async def live_lineups():
+
+    match_ids = await live_matches()
+
+    lineups = []
+
+    for match_id in match_ids:
+        lineup = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}/lineups'
+        )
+        data = lineup.get('data', [])
+        home = data.get('home', [])
+        home_lineups = home.get('startingLineups', [])
+        away = data.get('away', [])
+        away_lineups = away.get('startingLineups', [])
+        lineups.append({
+            'homeTeam': home_lineups,
+            'awayTeam': away_lineups
+        })
+
+    return lineups
+
+# 라이브 경기 상세 정보
+async def live_match_info():
+
+    match_ids = await live_matches()
+
+    info = []
+
+    for match_id in match_ids:
+        update = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}'
+        )
+        data = update.get('data', [])
+        info.append(data)
+
+    return info
+
+# 실시간 경기 통계
+async def live_statistics():
+    match_ids = await live_matches()
+
+    statistics = []
+    for match_id in match_ids:
+        statistic = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}/statistics'
+        )
+        data = statistic.get('data', [])
+        match = data.get('match', [])
+        fulltime = match.get('fullTime')
+        statistics.append(fulltime)
+
+    return statistics
+
+# 실시간 경기 경고
+async def live_cards():
+    match_ids = await live_matches()
+    cards = []
+    for match_id in match_ids:
+        card = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}/cards'
+        )
+        data = card.get('data', [])
+        cards.append(data)
+
+    return cards[0]
+
+# 선수교체
+async def live_substitutions():
+    match_ids = await live_matches()
+    substitutions = []
+    for match_id in match_ids:
+        substitution = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}/substitutions'
+        )
+        data = substitution.get('data', [])
+        substitutions.append(data)
+
+    return substitutions[0]
+
+# 실시간 텍스트중계
+async def live_commentary():
+    match_ids = await live_matches()
+    commentary = []
+    for match_id in match_ids:
+        text = await goal_call(
+            'GET',
+            f'/fixtures/{match_id}/commentary'
+        )
+        data = text.get('data', [])
+        commentary.append(data)
+
+    return commentary[0]
+
+
+
+
 
 
 

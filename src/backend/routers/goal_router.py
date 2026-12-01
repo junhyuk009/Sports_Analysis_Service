@@ -1,0 +1,314 @@
+# goal_router.py
+# 팀 목록 -> 팀 id, 팀 이름, 설립년도, 이미지, 경기장. 도시
+# 선수단
+# 선수 프로필
+# 경기 일정
+# 팀 승점 및 순위
+# python -m uvicorn src.backend.routers.goal_router:test_app --reload
+
+import requests
+from fastapi import APIRouter, HTTPException, status, FastAPI
+from pydantic import BaseModel, HttpUrl
+from src.backend.services import goal_service
+
+goal_router = APIRouter(
+    prefix='/api/v1',
+    tags=['Goal']
+)
+
+class Team(BaseModel):
+    id: str
+    name: str
+    founded: str
+    badge: str
+    venueName: str
+    venueCity: str
+
+# 리그 아이디
+@goal_router.get('/league_id')
+async def get_league_id():
+    return await goal_service.get_league()
+
+# 팀 정보(id/이름/설립년도/이미지/경기장이름/경기장도시)
+@goal_router.get('/team')
+async def get_team_info():
+    try:
+        teams = await goal_service.get_epl()
+    except:
+        raise HTTPException(401, 'API 인증 키를 확인해주세요')
+
+    result = []
+
+    for data in teams:
+        result.append({
+            'id': data['id'],
+            'name': data['name'],
+            'founded': data['founded'],
+            'badge': data['badge'],
+            'venueName': data['venueName'],
+            'venueCity': data['venueCity']
+        })
+
+    return teams
+
+# 팀별 이름/id/순위/승점
+@goal_router.get('/rank')
+async def get_rank():
+    try:
+        ranking = await goal_service.rank_team()
+    except:
+        raise HTTPException(401, 'API인증 키를 확인해주세요')
+
+    result = []
+
+    for rank in ranking:
+        result.append({
+            'id': rank['id'],
+            'teamId': rank['teamId'],
+            'teamName': rank['teamName'],
+            'overallLeaguePosition': rank['overallLeaguePosition'],
+            'overallLeaguePTS': rank['overallLeaguePTS']
+        })
+
+    return result
+
+# 일정
+@goal_router.get('/all_match_date')
+async def get_all_match_date():
+    try:
+        matches = await goal_service.team_fixtures()
+    except:
+        raise HTTPException(401, 'API 키를 확인해주세요')
+
+    result = []
+
+    for match in matches:
+        result.append({
+            'matchId': match['id'],
+            # 프리미어 리그
+            'leagueName': match['leagueName'],
+            # 시즌
+            'leagueYear': match['leagueYear'],
+            # 날짜
+            'matchDate': match['matchDate'],
+            'matchTime': match['matchTime'],
+            # 경기 (종료/예정/진행 중)
+            'matchStatus': match['matchStatus'],
+            # 홈팀 정보
+            'homeTeam': match['homeTeamName'],
+            'homeTeamScore': match['homeTeamScore'],
+            'homeTeamSystem': match['homeTeamSystem'],
+            # 원정 팀 정보
+            'awayTeam': match['awayTeamName'],
+            'awayTeamScore': match['awayTeamScore'],
+            'awayTeamSystem': match['awayTeamSystem'],
+            # 라운드
+            'matchRound': match['matchRound'],
+            # 경기장
+            'matchStadium': match['matchStadium']
+        })
+    return result
+
+## 실시간 경기
+# epl 실시간 경기 이벤트 로그(홈팀, 원정팀 안나옴)
+@goal_router.get('/live_match')
+async def get_live_match():
+    try:
+        matches = await goal_service.live_data()
+    except:
+        raise HTTPException(404, 'EPL 경기 없음')
+    return matches
+
+# 실시간 경기 홈팀 라인업
+@goal_router.get('/live_home_lineups')
+async def get_live_home_lineups():
+    try:
+        lineups = await goal_service.live_lineups()
+    except:
+        raise HTTPException(404, '경기가 없습니다')
+
+    results = []
+
+    home_lineups = lineups[0]['homeTeam']
+
+    for home_player in home_lineups:
+        results.append({
+            'lineupPlayer': home_player.get('lineupPlayer'),
+            'lineupNumber': home_player.get('lineupNumber'),
+            'lineupPosition': home_player.get('lineupPosition'),
+            'team': home_player.get('team'),
+            'playerPosition': home_player.get('playerPosition')
+        })
+
+    return results
+
+# 실시간 경기 원정팀 라인업
+@goal_router.get('/live_away_lineups')
+async def get_live_away_lineups():
+    try:
+        lineups = await goal_service.live_lineups()
+    except:
+        raise HTTPException(404, '경기가 없습니다')
+
+    results = []
+
+    away_lineups = lineups[0]['awayTeam']
+
+    for away_player in away_lineups:
+        results.append({
+            'lineupPlayer': away_player.get('lineupPlayer'),
+            'lineupNumber': away_player.get('lineupNumber'),
+            'lineupPosition': away_player.get('lineupPosition'),
+            'team': away_player.get('team'),
+            'playerPosition': away_player.get('playerPosition')
+        })
+
+    return results
+
+# 라이브 경기 상세 정보
+@goal_router.get('/live_match_info')
+async def get_live_match_info():
+    matches = await goal_service.live_match_info()
+
+    results = []
+
+    for match in matches:
+        results.append({
+            "fixtureId": match.get("id"),
+            "leagueId": match.get("leagueId"),
+            "status": match.get("matchStatus"),
+            "minute": match.get("matchMinute"),
+
+            "homeTeam": match.get("homeTeamName"),
+            "awayTeam": match.get("awayTeamName"),
+            "homeScore": match.get("homeTeamScore"),
+            "awayScore": match.get("awayTeamScore"),
+
+            "events": match.get("events", []),
+            "cards": match.get("cards", []),
+            "substitutions": match.get("substitutions", []),
+            "lineups": match.get("lineups", []),
+            "statistics": match.get("statistics", [])
+        })
+
+    return results
+
+# 실시간 경기 통계
+@goal_router.get('/live_statistics')
+async def get_live_statistics():
+    statistics = await goal_service.live_statistics()
+
+    return statistics
+
+# 실시간 경기 카드
+@goal_router.get('/live_card')
+async def get_live_card():
+    cards = await goal_service.live_cards()
+
+    results = []
+
+    for card in cards:
+        results.append({
+            'time': card['time'],
+            'card': card['card'],
+            'homeFault': card['homeFault'],
+            'awayFault': card['awayFault'],
+            'scoreInfoTime': card['scoreInfoTime'],
+            'timeNum': card['timeNum']
+        })
+
+    return results
+
+# 실시간 경기 교체선수
+@goal_router.get('/live_substitutions')
+async def get_live_substitutions():
+    substitutions = await goal_service.live_substitutions()
+
+    results = []
+
+    for subs in substitutions:
+        results.append({
+            'time': subs['time'],
+            'substitution': subs['substitution'],
+            'team': subs['team'],
+            'timeNum': subs['timeNum']
+        })
+
+    return results
+
+# 실시간 경기 텍스트 중계
+@goal_router.get('/live_commentary')
+async def get_live_commentary():
+    comments = await goal_service.live_commentary()
+
+    results = []
+
+    for comment in comments:
+        results.append({
+            'time': comment.get('time'),
+            'text': comment.get('text'),
+            'state': comment.get('state')
+        })
+
+    return results
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

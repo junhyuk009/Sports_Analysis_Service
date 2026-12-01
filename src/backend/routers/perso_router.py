@@ -9,13 +9,8 @@ PREFIX = '/video-translator/api/v1'
 
 # 451858
 
-app = FastAPI(
-    title='Test',
-    version='0.0.1'
-)
-
 perso_router = APIRouter(
-    prefix='/api/v1/perso',
+    prefix='/api/v1',
     tags=['perso']
 )
 
@@ -57,7 +52,6 @@ async def dubbing_result(project_seq: int):
     except (requests.exceptions.RequestException, ValueError):
         raise HTTPException(404, '해당 프로젝트를 찾을 수 없습니다')
 
-
 # test
 @perso_router.get('/perso/spaces/{space_seq}/projects/{project_seq}/files')
 async def files(
@@ -68,131 +62,3 @@ async def files(
         'GET',
         f'{PREFIX}/projects/{project_seq}/spaces/{space_seq}/download-info'
     )
-
-
-
-
-app.include_router(perso_router)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
