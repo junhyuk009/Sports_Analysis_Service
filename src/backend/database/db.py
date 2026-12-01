@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import psycopg
 from dotenv import load_dotenv
-
+from psycopg.rows import dict_row # [추가] 조회 결과를 dict 로 받기
 
 # project2 폴더 경로
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -166,6 +166,76 @@ def save_players():
                 save_count += 1
 
     print(f"선수 데이터 {save_count}개 저장 완료!")
+
+
+# ======================================================================
+# [추가] 리그 일정 / 순위 / 팀 선택용 DB 함수
+# ======================================================================
+def _get_database_url():
+    """DATABASE_URL 확인 (core/config.py 가 .env 를 늦게 불러온 경우까지 대비)"""
+    database_url = DATABASE_URL or os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise ValueError("DATABASE_URL을 확인해주세요.")
+
+    return database_url
+
+
+def _read_sql(filename):
+    """sql 폴더의 SQL 파일 읽기"""
+    with open(SQL_DIR / filename, "r", encoding="utf-8") as file:
+        return file.read()
+
+
+def select_teams():
+    """
+    팀 목록 조회 (get_teams.sql)
+    return: [{"team_id", "team_name_en", "team_name_ko", "image"}, ...]
+    """
+    with psycopg.connect(_get_database_url(), row_factory=dict_row) as conn:
+        return conn.execute(_read_sql("get_teams.sql")).fetchall()
+
+
+def select_matches():
+    """
+    저장된 경기 전체 조회 (select_matches.sql)
+    EPL 한 시즌은 380경기라 전체를 읽고 기간/팀 필터는 파이썬에서 한다.
+    return: [{"match_id", "league_id", "home_team_id", ..., "match_datetime", "status"}, ...]
+    """
+    with psycopg.connect(_get_database_url(), row_factory=dict_row) as conn:
+        return conn.execute(_read_sql("select_matches.sql")).fetchall()
+
+
+def save_matches(matches):
+    """
+    경기 일정/결과 저장 (insert_matches.sql - 있으면 갱신)
+    matches: league_logic.convert_match() 결과 리스트
+    """
+    if not matches:
+        return 0
+
+    sql = _read_sql("insert_matches.sql")
+
+    with psycopg.connect(_get_database_url()) as conn:
+        with conn.cursor() as cur:
+            cur.executemany(
+                sql,
+                [
+                    (
+                        match["match_id"],
+                        match["league_id"],
+                        match["home_team_id"],
+                        match["away_team_id"],
+                        match["result"],
+                        match["score"],
+                        match["match_datetime"],
+                        match["status"],
+                    )
+                    for match in matches
+                ]
+            )
+
+    return len(matches)
 
 
 if __name__ == "__main__":

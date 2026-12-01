@@ -11,10 +11,17 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 import requests
 from . import goal_api_predict_final as goal
+from .predictor import outcome_display
 
 router = APIRouter(prefix='/prediction', tags=['P8 팀 연동'])
 KST=ZoneInfo('Asia/Seoul')
 RESULTS={'home_win':'HOME_WIN','draw':'DRAW','away_win':'AWAY_WIN'}
+POINTS_POLICY='inverse_probability_half_up'
+
+
+def pending_points():
+    """확률 계산 전에는 결과별 포인트를 확정하지 않습니다."""
+    return {label: None for label in RESULTS.values()}
 
 
 def api_key():
@@ -46,7 +53,7 @@ def normalize_fixture(row):
             'match_datetime':kickoff.astimezone(timezone.utc).isoformat(),
             'display_datetime':local.strftime('%m.%d(%a) %H:%M'),
             'display_date':local.date().isoformat(),'status':status,'is_closed':closed,
-            'season':str(row.get('leagueYear') or ''),'reward_points':10}
+            'season':str(row.get('leagueYear') or ''),'reward_points':pending_points()}
 
 
 @lru_cache(maxsize=8)
@@ -75,7 +82,7 @@ def matches():
         raise HTTPException(502,'경기 일정 조회에 실패했습니다.') from exc
     tomorrow=today+timedelta(days=1)
     return {'period_start':today.isoformat(),'period_end':tomorrow.isoformat(),'timezone':'Asia/Seoul',
-            'reward_points':10,'matches':[{**r,'model_prediction':None,'model_status':'PENDING'}
+            'points_policy':POINTS_POLICY,'matches':[{**r,'model_prediction':None,'model_status':'PENDING'}
               for r in rows if r['display_date'] in [today.isoformat(),tomorrow.isoformat()]]}
 
 
@@ -102,9 +109,11 @@ def calculate(key,match_id,version,bucket):
         raise ValueError('경기 ID가 일치하지 않습니다.')
     result=goal.predict_with_goal_api(fixture['home_team_id'],fixture['away_team_id'],fixture['home_team_name'],fixture['away_team_name'],str(raw.get('matchDate',''))[:10])
     probabilities={RESULTS[k]:v for k,v in result['probabilities'].items()}
+    display=outcome_display(result['probabilities'])
+    points={RESULTS[k]:v for k,v in display['points'].items()}
     return {**fixture,'predicted_result':max(probabilities,key=probabilities.get),
-            'probabilities':probabilities,'percentages':{RESULTS[k]:v for k,v in result['percentages'].items()},
-            'reward_points':10,'model_version':str(goal.MODEL_PATH.stat().st_mtime_ns),
+            'probabilities':probabilities,'percentages':{RESULTS[k]:v for k,v in display['percentages'].items()},
+            'reward_points':points,'points_policy':POINTS_POLICY,'model_version':str(goal.MODEL_PATH.stat().st_mtime_ns),
             'generated_at':datetime.now(timezone.utc).isoformat(),'training_update':result['training_update']}
 
 
