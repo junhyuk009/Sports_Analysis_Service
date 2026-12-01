@@ -11,4 +11,4 @@ SELECT
     status,
     created_at
 FROM dubbing
-WHERE dubbing_id = %s;
+WHERE project_seq = %s;
