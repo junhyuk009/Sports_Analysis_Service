@@ -1,4 +1,4 @@
--- 팀 ID users 테이블에 저장 sql
+-- 팀 ID users 테이블에 저장 sql / MY TEAM
 SELECT
     u.my_team_external_id,
     t.team_name_en,

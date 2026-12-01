@@ -7,13 +7,16 @@ import streamlit as st
 from common.style import hide_sidebar
 
 # 프로젝트 루트 경로
-ROOT_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = Path(__file__).resolve().parents[2]
 
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 # 기존 DB 설정 재사용
-from backend.database.db import DATABASE_URL, SQL_DIR
+from src.backend.database.db import DATABASE_URL, SQL_DIR
+
+# 프리미어리그 로고이미지 경로 설정
+IMAGE_PATH = Path(__file__).resolve().parent / "image" / "Premier-League-Transparent-Free-PNG.png"
 
 # Streamlit 기본 설정
 st.set_page_config(
@@ -170,7 +173,7 @@ with left:
     st.subheader("THIS IS YOUR HOME.")
     st.write("PREMIER LEAGUE")
     st.image(
-        "image/Premier-League-Transparent-Free-PNG.png",
+        str(IMAGE_PATH),
         width= 400,
         use_container_width=False
     )

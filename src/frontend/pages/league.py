@@ -3,7 +3,7 @@ import streamlit as st
 import psycopg
 from pathlib import Path
 from common.header import show_header
-from backend.database.db import DATABASE_URL, SQL_DIR
+from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
 
 show_header() # 상단 바
