@@ -4,3 +4,7 @@ __pycache__/
 .env
 .idea/
 .pytest_cache/
+*.md
+/docs
+/test
+/data
