@@ -1,11 +1,10 @@
-
 from collections import defaultdict, Counter
 
 import psycopg
 
-from backend.database.db import DATABASE_URL, SQL_DIR
-from backend.api.player_api import get_team_players
-from backend.logic.player_matching import match_team_players
+from src.backend.database.db import DATABASE_URL, SQL_DIR
+from src.backend.api.player_api import get_team_players
+from src.backend.logic.player_matching import match_team_players
 
 
 # 1. SQL 파일 읽기
