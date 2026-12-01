@@ -1,14 +1,9 @@
 import streamlit as st
+import psycopg
+from pathlib import Path
+from common.header import show_header
+from backend.database.db import DATABASE_URL, SQL_DIR
+from common.style import hide_sidebar
 
-
-st.markdown("""
-    <style>
-        [data-testid="stSidebar"] {
-            display: none;
-        }
-
-        [data-testid="collapsedControl"] {
-            display: none;
-        }
-    </style>
-""", unsafe_allow_html=True)
+show_header() # 상단 바
+hide_sidebar() # 사이드바 숨김
