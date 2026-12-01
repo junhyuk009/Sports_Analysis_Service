@@ -4,7 +4,7 @@ import requests
 from dotenv import load_dotenv
 
 # project2 폴더 경로
-ROOT_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = Path(__file__).resolve().parents[3]
 
 # project2/.env 파일 불러오기
 load_dotenv(ROOT_DIR / ".env")
@@ -13,7 +13,7 @@ load_dotenv(ROOT_DIR / ".env")
 # 환경변수 가져오기
 API_KEY = os.getenv("GOAL_API_KEY")
 GOAL_API_URL = os.getenv("GOAL_API_URL")
-PREMIER_LEAGUE_ID = os.getenv("PREMIER_LEAGUE_ID")
+PREMIER_LEAGUE_ID = os.getenv("GOAL_EPL_LEAGUE_ID")
 
 # API 인증 헤더
 HEADERS = {

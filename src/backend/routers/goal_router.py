@@ -7,9 +7,11 @@
 # python -m uvicorn src.backend.routers.goal_router:test_app --reload
 
 import requests
+from datetime import date  # [추가]
 from fastapi import APIRouter, HTTPException, status, FastAPI
 from pydantic import BaseModel, HttpUrl
 from src.backend.services import goal_service
+from src.backend.logic import league_logic  # [추가]
 
 goal_router = APIRouter(
     prefix='/api/v1',
@@ -108,6 +110,26 @@ async def get_all_match_date():
             'matchStadium': match['matchStadium']
         })
     return result
+
+# [추가] 리그 일정 - DB 우선, 필요할 때만 Goal API 호출 후 DB 저장
+# 예) /api/v1/fixtures?date_from=2026-12-01&date_to=2026-12-14&team_id=팀ID
+@goal_router.get('/fixtures')
+async def get_fixtures(
+    date_from: date | None = None,   # 한국 날짜 (기본: 7일 전)
+    date_to: date | None = None,     # 한국 날짜 (기본: 7일 후)
+    team_id: str | None = None,      # 선택한 팀 경기만 (teams.team_id)
+    refresh: bool = False            # True 면 Goal API 강제 재호출
+):
+    return await league_logic.get_fixtures(date_from, date_to, team_id, refresh)
+
+# [추가] 리그 순위 - Goal API(10분 캐시) + DB 팀 한글 이름/로고
+# 예) /api/v1/standings?my_team_id=팀ID  → 내 팀 is_my_team=true
+@goal_router.get('/standings')
+async def get_standings(
+    my_team_id: str | None = None,
+    refresh: bool = False
+):
+    return await league_logic.get_standings(my_team_id, refresh)
 
 ## 실시간 경기
 # epl 실시간 경기 이벤트 로그(홈팀, 원정팀 안나옴)
