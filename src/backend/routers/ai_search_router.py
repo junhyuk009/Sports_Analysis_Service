@@ -29,10 +29,12 @@ ai_search_router = APIRouter(
     tags=["AI Search"]
 )
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-
 # SQL 파일 폴더 경로 (src/backend/database/sql)
 SQL_DIR = Path(__file__).resolve().parents[1] / "database" / "sql"
+
+
+def _get_database_url() -> str:
+    return (os.getenv("DATABASE_URL") or "").strip()
 
 
 def load_sql(filename: str) -> str:
@@ -45,11 +47,12 @@ def load_sql(filename: str) -> str:
 
 # DB에 질의응답 기록 저장 (insert_search_history.sql)
 def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
-    if not psycopg or not DATABASE_URL or not user_id:
+    db_url = _get_database_url()
+    if not psycopg or not db_url or not user_id:
         return
     try:
         sql = load_sql("insert_search_history.sql")
-        with psycopg.connect(DATABASE_URL) as conn:
+        with psycopg.connect(db_url) as conn:
             conn.execute(sql, (user_id, question, answer))
     except Exception as e:
         # DB 저장 중 오류가 발생해도 사용자 질문 답변에는 영향을 주지 않도록 로깅만 수행
@@ -58,12 +61,13 @@ def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
 
 # DB에서 최근 질문 기록 조회 (select_search_history.sql 사용)
 def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
-    if not psycopg or not DATABASE_URL or not user_id:
+    db_url = _get_database_url()
+    if not psycopg or not db_url or not user_id:
         return []
     try:
         sql = load_sql("select_search_history.sql")
 
-        with psycopg.connect(DATABASE_URL) as conn:
+        with psycopg.connect(db_url) as conn:
             rows = conn.execute(sql, (user_id, limit)).fetchall()
             return [
                 {
@@ -80,7 +84,6 @@ def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
         return []
 
 
-
 # AI 질문 처리 (POST /ai/ask)
 @ai_search_router.post(
     "/ask",
@@ -90,7 +93,7 @@ def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
     description="자연어 질문을 분석하여 Goal API 및 로컬 선수 데이터를 기반으로 신뢰성 있는 답변을 생성합니다."
 )
 @ai_search_router.post("/search", response_model=AISearchResponse, include_in_schema=False)
-async def ask_ai(request: AISearchRequest):
+def ask_ai(request: AISearchRequest):
     query_text = request.question.strip()
     if not query_text:
         raise HTTPException(
@@ -126,7 +129,6 @@ async def ask_ai(request: AISearchRequest):
     )
 
 
-
 # 최근 질문 기록 조회 (GET /ai/history)
 @ai_search_router.get(
     "/history",
@@ -135,7 +137,7 @@ async def ask_ai(request: AISearchRequest):
     summary="회원별 최근 AI 질문 기록 조회",
     description="특정 회원의 최근 질의응답 이력을 최신순으로 가져옵니다."
 )
-async def get_history(
+def get_history(
     user_id: str = Query(..., description="회원 고유 식별자 (UUID)"),
     limit: int = Query(5, ge=1, le=10, description="가져올 기록 수 (기본 5개, 최대 10개)")
 ):
