@@ -84,7 +84,7 @@ with col2:
         index=team_options.index(my_team_id) if my_team_id in team_options else 0,
         format_func=lambda team_id: "전체 팀" if team_id is None else team_names[team_id],
         key="league_team",
-        label_visibility="collapsed",
+        label_visibility="collapsed"
     )
 
 with col3:
@@ -171,41 +171,62 @@ def show_standings():
 
     data, error = call_api("/api/v1/standings", params)
 
+
+
     if error:
         st.error(error)
         return
 
-    df = pd.DataFrame([
-        {
-            "순위": row["position"],
-            "로고": row["team"]["image"],
-            "팀": row["team"]["name"],
-            "경기": row["played"],
-            "승": row["won"],
-            "무": row["draw"],
-            "패": row["lost"],
-            "득점": row["goals_for"],
-            "실점": row["goals_against"],
-            "득실": row["goal_difference"],
-            "승점": row["points"],
-            "_my": row["is_my_team"],
-        }
-        for row in data["rows"]
-    ])
+    for row in data['rows']:
+        team = row['team']
 
-    # 선택한 팀 줄 강조
-    def highlight(row):
-        color = "background-color: rgba(255, 200, 0, 0.25)" if row["_my"] else ""
-        return [color] * len(row)
+        is_selected = row['is_my_team']
+        # 선택한 팀 줄 강조
+        if is_selected:
+            st.markdown("""
+                    <style>
+                    .st-key-selected-team-card {
+                        background-color: rgba(255, 200, 0, 0.25);
+                        border: 2px solid #FFC800;
+                        border-radius: 10px;
+                    }
+                    </style>
+                """, unsafe_allow_html=True)
 
-    st.dataframe(
-        df.style.apply(highlight, axis=1),
-        hide_index=True,
-        use_container_width=True,
-        height=35 * (len(df) + 1) + 3,
-        column_order=["순위", "로고", "팀", "경기", "승", "무", "패", "득점", "실점", "득실", "승점"],
-        column_config={"로고": st.column_config.ImageColumn("", width="small")},
-    )
+        with st.container(
+                border=True,
+                key="selected-team-card" if is_selected else f"team-{team['team_id']}"):
+            col1, col2, col3, col4, col5 = st.columns(
+                [0.5, 0.7, 3, 1, 0.5]
+            )
+            with col1:
+                st.write(row['position'])
+
+            with col2:
+                if team['image']:
+                    st.image(team['image'], width=40)
+
+            with col3:
+                st.markdown(f'**{team["name"]}**')
+                st.caption(
+                    f'{row['played']}&nbsp;경기&nbsp;|&nbsp;'
+                    f'{row['won']}&nbsp;승&nbsp;'
+                    f'{row['draw']}&nbsp;무&nbsp;'
+                    f'{row['lost']}&nbsp;패&nbsp;|&nbsp;'
+                    f'{row['goals_for']}&nbsp;득점&nbsp;'
+                    f'{row['goals_against']}&nbsp;실점&nbsp;'
+                    f'{row['goal_difference']}&nbsp;득실&nbsp;'
+                )
+
+            with col4:
+                st.metric('승점', row['points'])
+
+            with col5:
+                if st.button('상세보기', key=f"detail_{team['team_id']}"):
+                    st.session_state.selected_team_id = team['team_id']
+                    st.switch_page('pages/team.py')
+
+
     st.caption(f"업데이트: {data['updated_at'][:16].replace('T', ' ')}")
 
 
