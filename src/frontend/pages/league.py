@@ -4,8 +4,6 @@
 # ※ 백엔드 서버가 켜져 있어야 함:  python -m uvicorn src.backend.main:app --reload
 import os
 from datetime import date, timedelta
-
-import pandas as pd
 import psycopg
 import requests
 import streamlit as st
@@ -13,6 +11,7 @@ from pathlib import Path
 from common.header import show_header
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
+
 
 show_header() # 상단 바
 hide_sidebar() # 사이드바 숨김
@@ -171,8 +170,6 @@ def show_standings():
 
     data, error = call_api("/api/v1/standings", params)
 
-
-
     if error:
         st.error(error)
         return
@@ -197,10 +194,10 @@ def show_standings():
                 border=True,
                 key="selected-team-card" if is_selected else f"team-{team['team_id']}"):
             col1, col2, col3, col4, col5 = st.columns(
-                [0.5, 0.7, 3, 1, 0.5]
+                [1, 1, 5, 1.5, 1]
             )
             with col1:
-                st.write(row['position'])
+                st.write(f'## &nbsp;{row['position']}')
 
             with col2:
                 if team['image']:
@@ -231,6 +228,11 @@ def show_standings():
 
 
 # ----------------------------------------------------------------------
+st.set_page_config(
+    page_title="League & Rank",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
 if view == "일정":
     show_fixtures()
 else:

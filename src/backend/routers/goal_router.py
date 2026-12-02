@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, status, FastAPI
 from pydantic import BaseModel, HttpUrl
 from src.backend.services import goal_service
 from src.backend.logic import league_logic  # [추가]
+from src.backend.repositories import repository as rep # [추가]
 
 goal_router = APIRouter(
     prefix='/api/v1',
@@ -110,6 +111,38 @@ async def get_all_match_date():
             'matchStadium': match['matchStadium']
         })
     return result
+
+# [추가] DB에서 팀 정보 불러오기
+@goal_router.get('/team/db/{team_id}')
+async def get_team_from_db(team_id: str):
+    teams = await rep.list_teams()
+
+    for team in teams:
+        if team['team_id'] == team_id:
+            return team
+
+    raise HTTPException(
+        status_code=404,
+        detail='팀 정보를 찾을 수 없습니다.'
+    )
+
+# [추가] DB 팀 상세정보
+@goal_router.get('/team/db/{team_id}')
+async def get_team_from_db(team_id: str):
+    teams = await rep.list_teams()
+
+    for team in teams:
+        if team['team_id'] == team_id:
+            return team
+
+    raise HTTPException(404, '팀 정보를 찾을 수 없습니다.')
+
+
+# [추가] DB 팀별 선수단
+@goal_router.get('/players/team/{team_id}')
+async def get_players_by_team(team_id: str):
+    return await rep.list_players_by_team(team_id)
+
 
 # [추가] 리그 일정 - DB 우선, 필요할 때만 Goal API 호출 후 DB 저장
 # 예) /api/v1/fixtures?date_from=2026-12-01&date_to=2026-12-14&team_id=팀ID
