@@ -153,22 +153,17 @@ except RuntimeError as e:
     teams = []
 
 
+selected_team = st.selectbox(
+    '프리미어리그 팀 선택',
+    options=teams,
+    format_func=lambda team: team["name"],
+    index=None,
+    placeholder='영상을 보고싶은 팀을 선택하세요'
+)
 
-
-col1, col2 = st.columns(2)
-
-with col1:
-    selected_team = st.selectbox(
-        '프리미어리그 팀 선택',
-        options=teams,
-        format_func=lambda team: team["name"],
-        index=None,
-        placeholder='영상을 보고싶은 팀을 선택하세요'
-    )
-
-    if selected_team is None:
-        st.info('하이라이트 영상을 보고싶은 팀을 선택하세요')
-        st.stop()
+if selected_team is None:
+    st.info('하이라이트 영상을 보고싶은 팀을 선택하세요')
+    st.stop()
 
 selected_team = selected_team['name']
 
@@ -288,7 +283,21 @@ if project_seq is not None and not existing_found:
         if error:
             st.error(error)
         else:
-            st.json(progress)
+            percent = progress.get('progress', 0)
+            status = progress.get('progressReason', '진행 중')
+
+            st.progress(
+                percent,
+                text=f'더빙 진행률: {percent}%',
+            )
+
+            if progress.get('hasFailed'):
+                st.error('더빙에 실패했습니다')
+
+            elif status == 'Completed':
+                st.success('더빙이 완료되었습니다')
+            else:
+                st.info(f'현재 상태: {status}')
 
     if st.button("더빙 결과 확인"):
         result, error = get_dubbing_result(project_seq)
@@ -304,95 +313,3 @@ if project_seq is not None and not existing_found:
             st.info(
                 f"현재 상태: {result.get('status', '진행 중') if result else '확인 불가'}"
             )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
