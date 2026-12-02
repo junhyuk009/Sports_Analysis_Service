@@ -59,26 +59,35 @@ def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
         print(f"[search_history] DB 저장 실패: {e}")
 
 
-# DB에서 최근 질문 기록 조회 (select_search_history.sql 사용)
+# DB에서 최근 질문 기록 조회 (select_search_history.sql 사용, 동일 질문은 최신 1건만 표시)
 def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
     db_url = _get_database_url()
     if not psycopg or not db_url or not user_id:
         return []
     try:
         sql = load_sql("select_search_history.sql")
+        fetch_limit = max(limit * 5, 50)
 
         with psycopg.connect(db_url) as conn:
-            rows = conn.execute(sql, (user_id, limit)).fetchall()
-            return [
-                {
-                    "search_id": str(r[0]),
-                    "user_id": str(r[1]) if r[1] else None,
-                    "question": r[2],
-                    "answer": r[3],
-                    "created_at": r[4].strftime("%Y-%m-%d %H:%M:%S") if r[4] else None
-                }
-                for r in rows
-            ]
+            rows = conn.execute(sql, (user_id, fetch_limit)).fetchall()
+
+        deduped = []
+        seen_questions = set()
+        for r in rows:
+            q_key = " ".join(str(r[2] or "").strip().split())
+            if q_key in seen_questions:
+                continue
+            seen_questions.add(q_key)
+            deduped.append({
+                "search_id": str(r[0]),
+                "user_id": str(r[1]) if r[1] else None,
+                "question": r[2],
+                "answer": r[3],
+                "created_at": r[4].strftime("%Y-%m-%d %H:%M:%S") if r[4] else None
+            })
+            if len(deduped) >= limit:
+                break
+        return deduped
     except Exception as e:
         print(f"[search_history] DB 조회 실패: {e}")
         return []
