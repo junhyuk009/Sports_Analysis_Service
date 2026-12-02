@@ -1,4 +1,6 @@
 # streamlit 실행 및 login, signup 기능
+# python -m streamlit run src/frontend/app.py
+
 import sys
 from pathlib import Path
 import bcrypt
