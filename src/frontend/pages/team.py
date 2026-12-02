@@ -10,6 +10,8 @@ from pathlib import Path
 from common.header import show_header
 from common.style import hide_sidebar
 
+PAGE_SIZE = 10
+
 # FastAPI 주소
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
@@ -130,8 +132,19 @@ with left:
             and (position == '전체' or str(p.get('position')) == position)
         ]
         st.subheader(f'선수단 ({len(filtered)} 명)')
-        if not filtered:
-            st.info('해당 조건의 선수가 없습니다')
+
+        total_players = len(filtered)
+        total_pages = max(1, (total_players + PAGE_SIZE - 1) // PAGE_SIZE)
+
+        page = st.pagination(
+            num_pages=total_pages,
+            key=f"player_page_{team_id}"
+        )
+
+        start = (page - 1) * PAGE_SIZE
+        end = start + PAGE_SIZE
+
+        page_players = filtered[start:end]
 
 
         with st.container(border=True):
@@ -144,7 +157,7 @@ with left:
             country_col.markdown('**국가**')
             detail_col.markdown('**선수 정보**')
 
-        for player in filtered:
+        for player in page_players:
             with st.container(border=True):
                 num_col, name_col, pos_col, country_col, detail_col = st.columns(
                     [0.7, 2.5, 1.2, 1.5, 1], vertical_alignment="center"
@@ -156,6 +169,13 @@ with left:
                 if detail_col.button("상세보기", key=f"player_{player['id']}"):
                     st.session_state.selected_player_id = player["id"]
                     st.switch_page("pages/player.py")
+
+
+
+
+
+
+        st.caption(f"전체 {total_players}명 | {page} / {total_pages} 페이지")
 
     with tab_results:
         st.subheader('최근 경기 결과')
