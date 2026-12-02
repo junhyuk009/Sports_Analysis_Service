@@ -1,16 +1,17 @@
 """
 EPL AI 검색 메인 서비스
-- epl_players.csv (402명 선수 기준명) 및 Goal API 실시간 축구 데이터 연동
+- epl_players.csv (402명 선수 기준명) 및 Goal API 2026-2027 실시간 축구 데이터 연동
 - 사전 인덱싱 + 다중 토큰 정밀 스코어링 매칭을 통한 외래어/오타 자동 해결
-- OpenAI GPT-4.1-mini 기반 RAG 파이프라인 (2026-2027 EPL 실시간 + EPL 과거 역사 분리)
+- OpenAI GPT-4.1-mini 기반 RAG 파이프라인 (2026-2027 EPL 실데이터 전용)
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import difflib
-from functools import lru_cache
+from functools import lru_cache, wraps
 import json
 import os
 import re
+import time
 import unicodedata
 from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
@@ -37,15 +38,16 @@ REQUEST_TIMEOUT = 10
 
 EPL_ONLY_GUIDE = (
     "저는 2026-2027 프리미어리그(EPL) 데이터 전용 AI입니다. "
-    "현재 EPL 소속 구단 및 선수의 경기 일정, 순위, 경기 결과, 득점·도움 순위, "
-    "승부 예측, 선수 프로필에 대해 물어봐 주세요!"
+    "현재 EPL 소속 구단 및 선수의 경기 일정, 라이브 경기, 순위, 경기 결과·상세 리포트, "
+    "득점·도움·세부 스탯 순위, 구단 감독·홈구장·부상자, 승부 예측, 선수 프로필에 대해 물어봐 주세요!"
 )
 
 SEASON_GUIDE = (
     "\n\n[중요 지침]:\n"
     "- 현재 시점은 '2026-2027 프리미어리그 시즌(2026년)'입니다.\n"
     "- 시즌을 언급할 때는 반드시 '2026-2027 시즌' 또는 '이번 시즌'으로 표현하고, 과거 시즌으로 절대 왜곡하지 마세요.\n"
-    "- 선수명과 구단명은 [데이터]에 제공된 공식 한글 표기(예: '엘링 홀란')를 임의로 번역하거나 바꾸지 말고 그대로 사용하세요."
+    "- 선수명과 구단명은 [데이터]에 제공된 공식 한글 표기(예: '엘링 홀란')를 임의로 번역하거나 바꾸지 말고 그대로 사용하세요.\n"
+    "- 반드시 제공된 [데이터]에 있는 사실과 수치만 근거로 답변하세요. [데이터]에 없는 정보(연봉, 이적료, 중계 방송사 등)는 절대 추측하거나 지어내지 말고 해당 정보가 제공되지 않았다고 정직하게 안내하세요."
 )
 
 # CSV 로드 (src/backend/database 우선, develop 호환 경로 포함)
@@ -125,6 +127,44 @@ def _utc_to_kst(kickoff_utc: str) -> Optional[datetime]:
         return None
 
 
+# YYYY-MM-DD 형식 날짜 검증 (잘못된 날짜 문자열 방어)
+def _sanitize_date(val: Optional[str]) -> Optional[str]:
+    if not val:
+        return None
+    s = str(val).strip()[:10]
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+        return s
+    except ValueError:
+        return None
+
+
+# 빈 값(None/빈 컬렉션)은 캐시하지 않는 TTL 캐시 데코레이터 (일시적 네트워크 장애 캐시 오염 방지)
+def _ttl_cache(ttl_seconds: int = 600):
+    def decorator(func):
+        cache: Dict[str, Any] = {"value": None, "expires": 0.0}
+
+        @wraps(func)
+        def wrapper():
+            now = time.monotonic()
+            if cache["value"] is not None and now < cache["expires"]:
+                return cache["value"]
+            val = func()
+            if val:
+                cache["value"] = val
+                cache["expires"] = now + ttl_seconds
+            return val
+
+        def cache_clear():
+            cache["value"] = None
+            cache["expires"] = 0.0
+
+        wrapper.cache_clear = cache_clear
+        return wrapper
+
+    return decorator
+
+
 def _non_epl_team_error(team_name: str) -> Dict[str, Any]:
     return {
         "error": "NON_EPL_TEAM",
@@ -189,12 +229,29 @@ _TEAM_ACRONYMS = {
     "스퍼스": "Tottenham Hotspur",
     "아스널": "Arsenal",
     "아스날": "Arsenal",
+    "애스턴 빌라": "Aston Villa",
+    "아스톤 빌라": "Aston Villa",
     "브라이튼": "Brighton & Hove Albion",
     "브라이턴": "Brighton & Hove Albion",
     "에버튼": "Everton",
     "에버턴": "Everton",
+    "풀럼": "Fulham",
+    "풀햄": "Fulham",
+    "브렌트포드": "Brentford",
+    "브렌트퍼드": "Brentford",
+    "브랜트퍼드": "Brentford",
     "크리스탈 팰리스": "Crystal Palace",
     "크리스털 팰리스": "Crystal Palace",
+    "선더랜드": "Sunderland",
+    "선덜랜드": "Sunderland",
+    "코번트리": "Coventry City",
+    "코벤트리": "Coventry City",
+    "헐": "Hull City",
+    "헐 시티": "Hull City",
+    "리즈": "Leeds United",
+    "입스위치": "Ipswich Town",
+    "노팅엄": "Nottingham Forest",
+    "본머스": "AFC Bournemouth",
 }
 
 
@@ -211,7 +268,11 @@ def find_player_in_csv(query: str) -> Optional[Dict[str, Any]]:
     q_nospace = q_norm.replace(" ", "")
     q_tokens = q_norm.split()
     is_korean = bool(re.search(r"[가-힣]", q_norm))
-    single_threshold = 0.65 if (is_korean and len(q_norm) >= 3) else 0.78
+    if is_korean:
+        single_threshold = 0.72 if len(q_norm) >= 3 else 0.78
+    else:
+        # 영어 단음절/5자 이하 이름은 1글자 차이로 타 선수 오매칭 방지 (예: Pedri != Pedro)
+        single_threshold = 0.90 if len(q_nospace) <= 5 else 0.84
 
     best_row = None
     best_score = 0.0
@@ -286,20 +347,22 @@ def normalize_pl_team_name(name: str) -> str:
         if clean == en_c or clean == ko_c:
             return _canon_team(t_en)
 
-    # 부분 포함 일치
-    if len(clean) >= 2:
+    # 부분 포함 일치 (영어 2글자 'fc' 등 일반 접두어 오매칭 방지)
+    is_korean = bool(re.search(r"[가-힣]", clean))
+    min_partial = 2 if is_korean else 3
+    if len(clean) >= min_partial:
         for t_en, en_c, ko_c in _TEAM_INDEX:
             if (en_c and (clean in en_c or en_c in clean)) or (ko_c and (clean in ko_c or ko_c in clean)):
                 return _canon_team(t_en)
 
-    # 발음 오타 유사도 매칭
+    # 발음 오타 유사도 매칭 (비-EPL '레스터시티' -> '맨체스터시티' 오매칭 방지 위해 0.80 기준 적용)
     team_map = {}
     for t_en, en_c, ko_c in _TEAM_INDEX:
         if ko_c:
             team_map[ko_c] = t_en
         if en_c:
             team_map[en_c] = t_en
-    matches = difflib.get_close_matches(clean, team_map.keys(), n=1, cutoff=0.65)
+    matches = difflib.get_close_matches(clean, team_map.keys(), n=1, cutoff=0.80)
     return _canon_team(team_map[matches[0]]) if matches else stripped
 
 
@@ -320,8 +383,8 @@ def is_same_team(name1: str, name2: str) -> bool:
     return (len(c1) >= 4 and c1 in c2) or (len(c2) >= 4 and c2 in c1)
 
 
-# Goal API 기본 캐시
-@lru_cache(maxsize=1)
+# Goal API TTL 캐시 (빈 결과는 캐시하지 않아 일시 장애 시 영구 오염 방지)
+@_ttl_cache(ttl_seconds=3600)
 def get_premier_league_id() -> Optional[str]:
     leagues = _goal_get("/leagues", params={"search": "Premier League"}, default=[])
     for lg in leagues:
@@ -330,8 +393,8 @@ def get_premier_league_id() -> Optional[str]:
     return None
 
 
-# EPL 20개 구단 카탈로그 1회 캐싱
-@lru_cache(maxsize=1)
+# EPL 20개 구단 카탈로그 캐싱 (1시간 TTL)
+@_ttl_cache(ttl_seconds=3600)
 def get_pl_team_catalog() -> tuple:
     pl_id = get_premier_league_id()
     if not pl_id:
@@ -342,6 +405,19 @@ def get_pl_team_catalog() -> tuple:
         for r in rows
         if r.get("teamId") and r.get("teamName")
     )
+
+
+# 순위표 / 리그 경기 결과 공용 캐싱 (5분 TTL: 승부예측·상세리포트 중복 API 호출 제거)
+@_ttl_cache(ttl_seconds=300)
+def _get_pl_standings_raw() -> list:
+    pl_id = get_premier_league_id()
+    return _goal_get(f"/standings/{pl_id}", default=[]) if pl_id else []
+
+
+@_ttl_cache(ttl_seconds=300)
+def _get_pl_results_raw() -> list:
+    pl_id = get_premier_league_id()
+    return _goal_get(f"/results/league/{pl_id}", params={"limit": 200}, default=[]) if pl_id else []
 
 
 def get_pl_team_ids() -> set:
@@ -359,8 +435,8 @@ def resolve_pl_team(name: str) -> Optional[Dict[str, str]]:
     return None
 
 
-# 최신 /top-scorers(limit=100)를 선수 병합 키로 캐싱 (개인 스탯 최신화 공용)
-@lru_cache(maxsize=1)
+# 최신 /top-scorers(limit=100)를 선수 병합 키로 캐싱 (10분 TTL)
+@_ttl_cache(ttl_seconds=600)
 def get_pl_top_scorers_map() -> Dict[str, Dict[str, Any]]:
     pl_id = get_premier_league_id()
     if not pl_id:
@@ -383,8 +459,8 @@ def get_pl_top_scorers_map() -> Dict[str, Dict[str, Any]]:
     return result
 
 
-# EPL 20개 구단 전 선수 스탯(/teams/{id}/players), 최신 /top-scorers 병합 캐싱
-@lru_cache(maxsize=1)
+# EPL 20개 구단 전 선수 스탯(/teams/{id}/players), 최신 /top-scorers 병합 캐싱 (10분 TTL)
+@_ttl_cache(ttl_seconds=600)
 def get_pl_all_player_stats() -> tuple:
     catalog = get_pl_team_catalog()
     if not catalog:
@@ -406,17 +482,34 @@ def get_pl_all_player_stats() -> tuple:
                 key = _player_merge_key(str(m_row["player_en"]) if m_row else raw_name)
                 g = int(p.get("goals") or 0)
                 a = int(p.get("assists") or 0)
+                yc = int(p.get("yellowCards") or 0)
+                rc = int(p.get("redCards") or 0)
                 merged[key] = {
                     "player": f"{m_row['player_ko']} ({m_row['player_en']})" if m_row else raw_name,
                     "player_en": str(m_row["player_en"]) if m_row else raw_name,
                     "player_ko": str(m_row["player_ko"]) if m_row else raw_name,
                     "team": f"{m_row['team_ko']} ({m_row['team']})" if m_row else api_team,
                     "api_team": api_team,
+                    "position": str(m_row["position"]) if m_row else str(p.get("type") or ""),
+                    "injured": str(p.get("injured") or "No").lower() == "yes",
                     "matches_played": int(p.get("matchPlayed") or 0),
                     "goals": g,
                     "assists": a,
                     "attack_points": g + a,
                     "rating": float(p.get("rating") or 0) if p.get("rating") else 0.0,
+                    "shots_total": int(p.get("shotsTotal") or 0),
+                    "key_passes": int(p.get("keyPasses") or 0),
+                    "passes": int(p.get("passes") or 0),
+                    "passes_accuracy": int(p.get("passesAccuracy") or 0),
+                    "tackles": int(p.get("tackles") or 0),
+                    "interceptions": int(p.get("interceptions") or 0),
+                    "clearances": int(p.get("clearances") or 0),
+                    "saves": int(p.get("saves") or 0),
+                    "dribble_succ": int(p.get("dribbleSucc") or 0),
+                    "pen_scored": int(p.get("penScored") or 0),
+                    "yellow_cards": yc,
+                    "red_cards": rc,
+                    "cards_total": yc + rc,
                 }
 
     # 최신 /top-scorers로 골/도움 최신화 병합
@@ -434,11 +527,26 @@ def get_pl_all_player_stats() -> tuple:
                 "player_ko": str(m_row["player_ko"]) if m_row else raw_name,
                 "team": f"{m_row['team_ko']} ({m_row['team']})" if m_row else s["team_name"],
                 "api_team": s["team_name"],
+                "position": str(m_row["position"]) if m_row else "",
+                "injured": False,
                 "matches_played": None,
                 "goals": g,
                 "assists": a,
                 "attack_points": g + a,
                 "rating": 0.0,
+                "shots_total": 0,
+                "key_passes": 0,
+                "passes": 0,
+                "passes_accuracy": 0,
+                "tackles": 0,
+                "interceptions": 0,
+                "clearances": 0,
+                "saves": 0,
+                "dribble_succ": 0,
+                "pen_scored": 0,
+                "yellow_cards": 0,
+                "red_cards": 0,
+                "cards_total": 0,
             }
 
     return tuple(merged.values())
@@ -490,7 +598,7 @@ def get_player_spec_ranking(category: str, top_n: int = 3, team_name: str = "") 
         return {}
 
     col, asc, desc = spec_map[category]
-    sub = df.sort_values(by=col, ascending=asc).head(top_n)
+    sub = df.dropna(subset=[col]).sort_values(by=col, ascending=asc).head(top_n)
     return {
         "scope": scope_label,
         "category": category,
@@ -500,12 +608,65 @@ def get_player_spec_ranking(category: str, top_n: int = 3, team_name: str = "") 
                 "rank": idx + 1,
                 "player": f"{r['player_ko']} ({r['player_en']})",
                 "team": f"{r['team_ko']} ({r['team']})",
-                "age": f"{int(r['age'])}세 ({int(r['birth_year'])}년생)",
-                "height": f"{int(r['height_cm'])}cm",
+                "age": (
+                    f"{int(r['age'])}세 ({int(r['birth_year'])}년생)"
+                    if pd.notna(r["age"]) and pd.notna(r["birth_year"])
+                    else "-"
+                ),
+                "height": f"{int(r['height_cm'])}cm" if pd.notna(r["height_cm"]) else "-",
                 "position": r["position"],
-                "number": f"{int(r['number'])}번",
+                "number": f"{int(r['number'])}번" if pd.notna(r["number"]) else "-",
             }
             for idx, r in enumerate(sub.to_dict(orient="records"))
+        ],
+    }
+
+
+def _detect_position_filter(user_query: str) -> str:
+    q = user_query.lower()
+    if any(k in q for k in ("공격수", "스트라이커", "포워드", "윙어")) or re.search(r"\bfw\b", q):
+        return "FW"
+    if any(k in q for k in ("미드필더", "미들", "중원")) or re.search(r"\bmf\b", q):
+        return "MF"
+    if any(k in q for k in ("수비수", "센터백", "풀백", "수비")) or re.search(r"\bdf\b", q):
+        return "DF"
+    if any(k in q for k in ("골키퍼", "키퍼")) or re.search(r"\bgk\b", q):
+        return "GK"
+    return ""
+
+
+def get_team_roster(team_name: str, position: str = "") -> Dict[str, Any]:
+    """특정 EPL 구단의 전체 선수 명단 또는 포지션별(FW/MF/DF/GK) 선수 목록 조회 (CSV 기반)"""
+    if not team_name or players_df.empty:
+        return {}
+
+    team_mask = (
+        players_df["team"].apply(lambda t: is_same_team(str(t), team_name))
+        | players_df["team_ko"].apply(lambda t: is_same_team(str(t), team_name))
+    )
+    df = players_df[team_mask]
+    if df.empty:
+        return _non_epl_team_error(team_name)
+
+    team_label = f"{df.iloc[0]['team_ko']} ({df.iloc[0]['team']})"
+    if position:
+        df = df[df["position"].str.upper() == position.upper()]
+
+    pos_labels = {"FW": "공격수(FW)", "MF": "미드필더(MF)", "DF": "수비수(DF)", "GK": "골키퍼(GK)"}
+    return {
+        "team": team_label,
+        "position_filter": pos_labels.get(position.upper(), "전체 선수단"),
+        "count": len(df),
+        "players": [
+            {
+                "player": f"{r['player_ko']} ({r['player_en']})",
+                "position": r["position"],
+                "number": f"{int(r['number'])}번" if pd.notna(r["number"]) else "-",
+                "age": f"{int(r['age'])}세" if pd.notna(r["age"]) else "-",
+                "height": f"{int(r['height_cm'])}cm" if pd.notna(r["height_cm"]) else "-",
+                "country": r["country"],
+            }
+            for r in df.sort_values(by=["position", "number"]).to_dict(orient="records")
         ],
     }
 
@@ -547,8 +708,10 @@ def fetch_pl_schedule(
         search_to = date_to
     elif team_name and team2:
         search_to = "2027-06-30"
-    else:
+    elif team_name:
         search_to = (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")
+    else:
+        search_to = (datetime.now() + timedelta(days=14)).strftime("%Y-%m-%d")
 
     matches: List[Dict[str, Any]] = []
 
@@ -566,7 +729,7 @@ def fetch_pl_schedule(
 
         # 과거 날짜 범위 포함 시 종료 경기도 함께 수집
         if search_from < today_kst:
-            for m in _goal_get(f"/teams/{tid}/results", default=[]):
+            for m in _goal_get(f"/teams/{tid}/results", params={"limit": 100}, default=[]):
                 if m.get("leagueId") != pl_id:
                     continue
                 kst_dt = _utc_to_kst(m.get("kickoffUtc", ""))
@@ -586,7 +749,7 @@ def fetch_pl_schedule(
                     "tournament": "Premier League",
                 })
 
-        for f in _goal_get(f"/teams/{tid}/fixtures", default=[]):
+        for f in _goal_get(f"/teams/{tid}/fixtures", params={"limit": 100}, default=[]):
             if f.get("leagueId") != pl_id:
                 continue
             item = _format_fixture(f, search_from, search_to, official_team, t2_api)
@@ -610,22 +773,40 @@ def fetch_pl_schedule(
             )
         return payload
 
-    # 리그 전체 일정 조회
+    # 리그 전체 일정 조회 (Goal API는 최신/먼 미래 날짜 우선 내림차순 + 기본 50건/최대 100건 제한 -> 35일 청크 + limit=100)
     try:
-        api_from = (datetime.strptime(search_from, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-        api_to = (datetime.strptime(search_to, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        start_dt = datetime.strptime(search_from, "%Y-%m-%d") - timedelta(days=1)
+        end_dt = datetime.strptime(search_to, "%Y-%m-%d") + timedelta(days=1)
     except ValueError:
-        api_from, api_to = today_kst, (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")
+        start_dt = datetime.now() - timedelta(days=1)
+        end_dt = datetime.now() + timedelta(days=15)
 
-    fixtures = _goal_get(
-        "/fixtures",
-        params={"leagueId": pl_id, "from": api_from, "to": api_to, "status": "SCHEDULED"},
-        default=[],
-    )
-    for f in fixtures:
-        item = _format_fixture(f, search_from, search_to)
-        if item:
-            matches.append(item)
+    seen_ids = set()
+    cur_dt = start_dt
+    while cur_dt <= end_dt:
+        chunk_end = min(cur_dt + timedelta(days=35), end_dt)
+        chunk_fixtures = _goal_get(
+            "/fixtures",
+            params={
+                "leagueId": pl_id,
+                "from": cur_dt.strftime("%Y-%m-%d"),
+                "to": chunk_end.strftime("%Y-%m-%d"),
+                "status": "SCHEDULED",
+                "limit": 100,
+            },
+            default=[],
+        )
+        for f in chunk_fixtures:
+            fid = f.get("id")
+            if fid and fid in seen_ids:
+                continue
+            if fid:
+                seen_ids.add(fid)
+            item = _format_fixture(f, search_from, search_to)
+            if item:
+                matches.append(item)
+        cur_dt = chunk_end + timedelta(days=1)
+
     matches.sort(key=lambda x: x.get("date", ""))
 
     return {
@@ -637,10 +818,7 @@ def fetch_pl_schedule(
 
 # 프리미어리그 현재 순위표 조회
 def fetch_pl_standings() -> Dict[str, Any]:
-    pl_id = get_premier_league_id()
-    if not pl_id:
-        return {}
-    rows = _goal_get(f"/standings/{pl_id}", default=[])
+    rows = _get_pl_standings_raw()
     if not rows:
         return {}
     return {
@@ -655,6 +833,9 @@ def fetch_pl_standings() -> Dict[str, Any]:
                 "record": f"{row.get('overallLeagueW')}승 {row.get('overallLeagueD')}무 {row.get('overallLeagueL')}패",
                 "goals_for": str(row.get("overallLeagueGF")),
                 "goals_against": str(row.get("overallLeagueGA")),
+                "home_record": f"{row.get('homeLeagueW')}승 {row.get('homeLeagueD')}무 {row.get('homeLeagueL')}패 (승점 {row.get('homeLeaguePTS')}, {row.get('homeLeagueGF')}득 {row.get('homeLeagueGA')}실)",
+                "away_record": f"{row.get('awayLeagueW')}승 {row.get('awayLeagueD')}무 {row.get('awayLeagueL')}패 (승점 {row.get('awayLeaguePTS')}, {row.get('awayLeagueGF')}득 {row.get('awayLeagueGA')}실)",
+                "promotion": row.get("overallPromotion") or "중위권",
             }
             for row in rows
         ],
@@ -682,7 +863,7 @@ def fetch_pl_results(
     official_team = t1_info["api_name"] if t1_info else ""
     official_team2 = t2_info["api_name"] if t2_info else ""
 
-    matches = _goal_get(f"/results/league/{pl_id}", default=[])
+    matches = list(_get_pl_results_raw())
     if not matches:
         return {}
     matches.sort(key=lambda x: x.get("kickoffUtc", ""), reverse=True)
@@ -783,9 +964,38 @@ def fetch_pl_scorers(player_name: str = "", team_name: str = "", sort_by: str = 
         "attack_points": lambda p: (-p["attack_points"], -p["goals"], -p["assists"]),
         "rating": lambda p: (-p["rating"], -p["attack_points"]),
         "goals": lambda p: (-p["goals"], -p["assists"], -p["rating"]),
+        "key_passes": lambda p: (-p["key_passes"], -p["assists"]),
+        "passes": lambda p: (-p["passes"], -p["passes_accuracy"]),
+        "tackles": lambda p: (-p["tackles"], -p["interceptions"]),
+        "interceptions": lambda p: (-p["interceptions"], -p["tackles"]),
+        "dribble_succ": lambda p: (-p["dribble_succ"], -p["rating"]),
+        "shots_total": lambda p: (-p["shots_total"], -p["goals"]),
+        "saves": lambda p: (-p["saves"], -p["rating"]),
+        "yellow_cards": lambda p: (-p["yellow_cards"], -p["red_cards"]),
+        "red_cards": lambda p: (-p["red_cards"], -p["yellow_cards"]),
+        "cards_total": lambda p: (-p["cards_total"], -p["red_cards"], -p["yellow_cards"]),
+        "pen_scored": lambda p: (-p["pen_scored"], -p["goals"]),
     }
     metric = sort_by if sort_by in sort_keys else "goals"
     all_players.sort(key=sort_keys[metric])
+
+    label_map = {
+        "goals": "득점 순위",
+        "assists": "도움 순위",
+        "attack_points": "공격포인트 순위",
+        "rating": "평점 순위",
+        "key_passes": "키패스 순위",
+        "passes": "패스 순위",
+        "tackles": "태클 순위",
+        "interceptions": "인터셉트 순위",
+        "dribble_succ": "드리블 성공 순위",
+        "shots_total": "슈팅 순위",
+        "saves": "골키퍼 선방 순위",
+        "yellow_cards": "경고(옐로카드) 순위",
+        "red_cards": "퇴장(레드카드) 순위",
+        "cards_total": "카드(경고+퇴장) 순위",
+        "pen_scored": "페널티킥 득점 순위",
+    }
 
     ranked = []
     prev_val, prev_rank = None, 0
@@ -793,7 +1003,7 @@ def fetch_pl_scorers(player_name: str = "", team_name: str = "", sort_by: str = 
         val = p[metric]
         rank = prev_rank if val == prev_val else idx
         prev_val, prev_rank = val, rank
-        ranked.append({
+        entry = {
             "rank": rank,
             "player": p["player"],
             "team": p["team"],
@@ -801,14 +1011,16 @@ def fetch_pl_scorers(player_name: str = "", team_name: str = "", sort_by: str = 
             "assists": p["assists"],
             "attack_points": p["attack_points"],
             "rating": p["rating"] or None,
-        })
+        }
+        if metric not in entry:
+            entry[metric] = val
+        if metric in ("cards_total", "yellow_cards", "red_cards"):
+            entry["yellow_cards"] = p["yellow_cards"]
+            entry["red_cards"] = p["red_cards"]
+        if metric == "passes":
+            entry["passes_accuracy"] = p["passes_accuracy"]
+        ranked.append(entry)
 
-    label_map = {
-        "goals": "득점 순위",
-        "assists": "도움 순위",
-        "attack_points": "공격포인트 순위",
-        "rating": "평점 순위",
-    }
     return {
         "league": "Premier League",
         "season": "2026-2027",
@@ -851,12 +1063,12 @@ def fetch_player_personal_stats(player_name: str) -> Dict[str, Any]:
 
     is_epl = target.get("teamId") in pl_ids
     s_data = _goal_get(f"/players/{target.get('id')}/statistics", default={}) or {}
-    basic = s_data.get("basic", {})
-    perf = s_data.get("performance", {})
-    attack = s_data.get("attacking", {})
+    basic = s_data.get("basic") or {}
+    perf = s_data.get("performance") or {}
+    attack = s_data.get("attacking") or {}
 
-    goals = int(perf.get("goals") if perf else (target.get("goals") or 0))
-    assists = int(perf.get("assists") if perf else (target.get("assists") or 0))
+    goals = int(perf.get("goals") if perf.get("goals") is not None else (target.get("goals") or 0))
+    assists = int(perf.get("assists") if perf.get("assists") is not None else (target.get("assists") or 0))
 
     # 최신 /top-scorers와 동기화하여 개인 스탯과 순위표 간 골/도움 불일치 방지
     if is_epl or club_prof:
@@ -880,6 +1092,7 @@ def fetch_player_personal_stats(player_name: str) -> Dict[str, Any]:
         "player": display_name,
         "team": api_team,
         "is_premier_league": is_epl,
+        "injured": str(target.get("injured") or "No"),
         "note": note_msg,
         "club_profile": club_prof,
         "position": club_prof.get("position") or basic.get("position"),
@@ -892,8 +1105,189 @@ def fetch_player_personal_stats(player_name: str) -> Dict[str, Any]:
         "rating": perf.get("rating") or target.get("rating"),
         "shots_total": attack.get("shotsTotal"),
         "key_passes": attack.get("keyPasses"),
+        "passes": target.get("passes"),
+        "tackles": target.get("tackles"),
+        "saves": target.get("saves"),
+        "dribble_succ": target.get("dribbleSucc"),
         "yellow_cards": perf.get("yellowCards"),
         "red_cards": perf.get("redCards"),
+    }
+
+
+def fetch_team_info(team_name: str = "") -> Dict[str, Any]:
+    """구단 상세 정보 (감독, 홈구장, 수용인원, 연고지, 창단연도, 부상자 명단, 현재 순위)"""
+    # 팀명 없이 리그 전체 부상자 현황을 물은 경우
+    if not team_name:
+        all_p = get_pl_all_player_stats()
+        injured_by_team: Dict[str, List[str]] = {}
+        for p in all_p:
+            if p.get("injured"):
+                injured_by_team.setdefault(p["team"], []).append(p["player"])
+        return {
+            "league": "Premier League",
+            "season": "2026-2027",
+            "total_injured": sum(len(v) for v in injured_by_team.values()),
+            "injured_by_team": injured_by_team,
+        }
+
+    t_info = resolve_pl_team(team_name)
+    if not t_info:
+        return _non_epl_team_error(team_name)
+
+    tid, api_name = t_info["team_id"], t_info["api_name"]
+    td = _goal_get(f"/teams/{tid}", default={}) or {}
+    coaches = [c.get("name") for c in td.get("coaches", []) if c.get("name")]
+
+    # 해당 구단 현재 부상자 명단 조회
+    team_players = _goal_get(f"/teams/{tid}/players", default=[]) or []
+    injured_list = []
+    for p in team_players:
+        if str(p.get("injured") or "No").lower() == "yes":
+            raw_name = p.get("name", "")
+            m_row = find_player_in_csv(raw_name)
+            injured_list.append({
+                "player": f"{m_row['player_ko']} ({m_row['player_en']})" if m_row else raw_name,
+                "position": m_row["position"] if m_row else p.get("type"),
+                "number": f"{int(m_row['number'])}번" if (m_row and pd.notna(m_row["number"])) else p.get("number"),
+            })
+
+    standings = fetch_pl_standings().get("standings", [])
+    st_row = next((st for st in standings if is_same_team(api_name, st.get("team", ""))), None)
+
+    return {
+        "team": td.get("name") or api_name,
+        "season": "2026-2027",
+        "coach": coaches if coaches else ["감독 정보 미등록"],
+        "founded": td.get("founded"),
+        "stadium": {
+            "name": td.get("venueName"),
+            "city": td.get("venueCity"),
+            "address": td.get("venueAddress"),
+            "capacity": td.get("venueCapacity"),
+            "surface": td.get("venueSurface"),
+        },
+        "injured_count": len(injured_list),
+        "injured_players": injured_list,
+        "current_standings": st_row,
+    }
+
+
+def fetch_match_detail(
+    team1: str = "",
+    team2: str = "",
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> Dict[str, Any]:
+    """최근 종료된 EPL 경기의 상세 리포트 (득점자·도움·시간 이벤트 + 점유율·슈팅·코너킥·패스 통계)"""
+    pl_id = get_premier_league_id()
+    if not pl_id:
+        return {}
+
+    t1_info = resolve_pl_team(team1) if team1 else None
+    if team1 and not t1_info:
+        return _non_epl_team_error(team1)
+    t2_info = resolve_pl_team(team2) if team2 else None
+    if team2 and not t2_info:
+        return _non_epl_team_error(team2)
+
+    t1_api = t1_info["api_name"] if t1_info else ""
+    t2_api = t2_info["api_name"] if t2_info else ""
+
+    matches = list(_get_pl_results_raw())
+    if not matches:
+        return {}
+    matches.sort(key=lambda x: x.get("kickoffUtc", ""), reverse=True)
+
+    target = None
+    d_from = date_from or "2026-01-01"
+    d_to = date_to or "2027-12-31"
+    for m in matches:
+        home, away = m.get("homeTeamName", ""), m.get("awayTeamName", "")
+        if t1_api and not (is_same_team(t1_api, home) or is_same_team(t1_api, away)):
+            continue
+        if t2_api and not (is_same_team(t2_api, home) or is_same_team(t2_api, away)):
+            continue
+        if date_from or date_to:
+            kst_dt = _utc_to_kst(m.get("kickoffUtc", ""))
+            kst_date = kst_dt.strftime("%Y-%m-%d") if kst_dt else str(m.get("matchDate", ""))[:10]
+            if not (d_from <= kst_date <= d_to):
+                continue
+        target = m
+        break
+
+    if not target:
+        return {
+            "note": f"요청하신 경기({t1_api or '전체'}{f' vs {t2_api}' if t2_api else ''})의 최근 종료 경기 상세 기록을 찾을 수 없습니다.",
+        }
+
+    mid = target.get("id")
+    home, away = target.get("homeTeamName", ""), target.get("awayTeamName", "")
+    kst_dt = _utc_to_kst(target.get("kickoffUtc", ""))
+
+    # 1. 득점 / 도움 / 시간 이벤트
+    raw_events = _goal_get(f"/fixtures/{mid}/events", default=[]) or []
+    events = []
+    for ev in raw_events:
+        if ev.get("homeScorer"):
+            events.append({
+                "minute": f"{ev.get('time')}분",
+                "team": home,
+                "scorer": ev.get("homeScorer"),
+                "assist": ev.get("homeAssist"),
+                "score": ev.get("score"),
+            })
+        elif ev.get("awayScorer"):
+            events.append({
+                "minute": f"{ev.get('time')}분",
+                "team": away,
+                "scorer": ev.get("awayScorer"),
+                "assist": ev.get("awayAssist"),
+                "score": ev.get("score"),
+            })
+
+    # 2. 경기 주요 팀 스탯 (점유율, 슈팅, 유효슈팅, 코너킥, 파울, 경고, 패스)
+    raw_stats = _goal_get(f"/fixtures/{mid}/statistics", default={}) or {}
+    key_stat_types = {
+        "Ball Possession", "Shots Total", "Shots On Goal", "On Target",
+        "Corners", "Fouls", "Yellow Cards", "Red Cards", "Saves",
+        "Passes Total", "Passes Accurate", "Offsides",
+    }
+    team_stats = {}
+    full_time_stats = (raw_stats.get("match") or {}).get("fullTime") or [] if isinstance(raw_stats, dict) else []
+    for s in full_time_stats:
+        stype = s.get("type")
+        if stype in key_stat_types and stype not in team_stats:
+            team_stats[stype] = {home: s.get("home"), away: s.get("away")}
+
+    return {
+        "match": f"{home} {target.get('homeTeamScore')} : {target.get('awayTeamScore')} {away}",
+        "date_kst": kst_dt.strftime("%Y-%m-%d %H:%M KST") if kst_dt else target.get("matchDate"),
+        "home_team": home,
+        "away_team": away,
+        "goals_events": events,
+        "team_statistics": team_stats,
+    }
+
+
+def fetch_live_matches() -> Dict[str, Any]:
+    """현재 실시간 진행 중인 프리미어리그(EPL) 라이브 경기 조회"""
+    pl_id = get_premier_league_id()
+    live_all = _goal_get("/fixtures/live", default=[]) or []
+    epl_live = [
+        {
+            "match": f"{m.get('homeTeamName')} {m.get('homeTeamScore', 0)} : {m.get('awayTeamScore', 0)} {m.get('awayTeamName')}",
+            "status": m.get("status") or m.get("matchStatus") or "LIVE",
+            "minute": m.get("matchTime") or m.get("elapsed"),
+        }
+        for m in live_all
+        if m.get("leagueId") == pl_id
+    ]
+    return {
+        "league": "Premier League",
+        "season": "2026-2027",
+        "live_count": len(epl_live),
+        "live_matches": epl_live,
+        "note": "현재 실시간 진행 중인 프리미어리그 경기입니다." if epl_live else "현재 이 시각 실시간으로 진행 중인 프리미어리그 경기는 없습니다.",
     }
 
 
@@ -964,15 +1358,19 @@ def extract_intent(user_query: str) -> Dict[str, Any]:
        - 특정 시기나 날짜 언급 시 date_from, date_to(YYYY-MM-DD) 추출:
          * 예: '어제' -> date_from: "{yesterday_str}", date_to: "{yesterday_str}"
          * 예: '내년 3월' -> date_from: "2027-03-01", date_to: "2027-03-31"
+         * 주의: '이번 주', '주말' 일정은 영국 일요일 밤 경기(한국시간 월요일 새벽)까지 포함되도록 월요일 날짜까지 넉넉히 잡으세요.
        - 언급 없으면 null.
     3. 의도 분류 (intent):
        - HISTORICAL : 오직 프리미어리그(EPL)에 한정한 현재 시즌(2026-2027) 이전 과거 시즌 기록(예: 2023-24 EPL 우승팀, 작년 25-26 EPL, EPL 역대 최다 우승·득점왕 등) 질문 (단, 2026-2027 시즌 내 '어제/최근 경기 결과'는 RESULTS, 타 리그/월드컵/챔스 역사는 OUT_OF_SCOPE)
-       - PLAYER_PROFILE : EPL 선수의 나이, 키, 생년, 등번호, 포지션, 소속 클럽, 또는 리그/팀별 최연소·최연장·최장신·최단신 스펙 질문
+       - LIVE : 지금 이 순간 실시간으로 진행 중인 EPL 라이브 경기, 현재 스코어 질문
+       - TEAM_INFO : EPL 구단의 현재 감독, 홈구장(경기장명·주소·연고지·수용인원), 창단 연도, 구단별/리그 부상자 명단 질문 (단, 특정 선수 1명의 부상 여부는 TOP_SCORERS로 분류해 player_name에 넣으세요)
+       - MATCH_DETAIL : 최근 치러진 특정 EPL 경기의 득점자, 도움, 득점 시간, 볼 점유율, 슈팅 수, 코너킥, 파울, 패스 등 경기 상세 내용 질문
+       - PLAYER_PROFILE : EPL 선수의 나이, 키, 생년, 등번호, 포지션, 소속 클럽, 구단별 선수 명단/포지션별 선수(예: 아스날 공격수, 토트넘 선수 명단), 또는 리그/팀별 최연소·최연장·최장신·최단신 스펙 질문
        - PREDICTION : 누가 이길지, 승부 예측, 전력 분석, 맞대결 전망, 예상 스코어, 이번 시즌 우승·강등·득점왕·도움왕 예측
-       - SCHEDULED : 다음 경기 일정, 킥오프 시각, 언제 경기하는지, 특정 기간 일정
-       - STANDINGS : 현재 2026-2027 시즌 리그 순위표, 승점, 몇 위인지, 강등권, 팀 최다 득점/실점, 골득실
+       - SCHEDULED : 다음 경기 일정, 킥오프 시각, 언제 경기하는지, 특정 기간 일정, 이번 주 빅매치
+       - STANDINGS : 현재 2026-2027 시즌 리그 순위표, 승점, 몇 위인지, 홈/원정 성적, 챔스/유로파/강등권, 팀 최다 득점/실점, 골득실
        - RESULTS : 현재 2026-2027 시즌 지난 경기 결과, 어제 경기, 최근 스코어, 전적
-       - TOP_SCORERS : 현재 2026-2027 시즌 선수 득점 순위, 도움(어시스트) 순위, 공격포인트 순위, 평점 순위, 개인 골/도움 기록
+       - TOP_SCORERS : 현재 2026-2027 시즌 선수 득점·도움·공격포인트·평점·키패스·패스·태클·인터셉트·드리블·슈팅·선방(골키퍼)·경고/퇴장(카드)·PK 순위, 개인 스탯 및 특정 선수의 부상 여부
        - OUT_OF_SCOPE : 비축구 질문, 프리미어리그(EPL) 외 타 리그 질문(라리가·분데스리가·세리에A·MLS·사우디 등), 현재 EPL에 없는 선수들끼리의 비교(예: 호날두 vs 메시), 주관적·가상 질문, 잡담 등 EPL 데이터로 답할 수 없는 모든 질문
     4. 스펙 카테고리 (spec_category):
        - PLAYER_PROFILE 중 최연소 -> "youngest", 최연장 -> "oldest", 최장신 -> "tallest", 최단신 -> "shortest", 해당 없으면 null
@@ -988,6 +1386,28 @@ def extract_intent(user_query: str) -> Dict[str, Any]:
 
 def _detect_ranking_metric(user_query: str) -> str:
     q = user_query.lower()
+    if any(k in q for k in ("선방", "세이브", "save")):
+        return "saves"
+    if any(k in q for k in ("퇴장", "레드카드")) or re.search(r"\bred\b", q):
+        return "red_cards"
+    if any(k in q for k in ("경고", "옐로", "옐로우", "yellow")):
+        return "yellow_cards"
+    if any(k in q for k in ("카드", "card")):
+        return "cards_total"
+    if any(k in q for k in ("키패스", "키 패스", "결정적 패스", "key pass")):
+        return "key_passes"
+    if any(k in q for k in ("패스", "pass")):
+        return "passes"
+    if any(k in q for k in ("태클", "tackle")):
+        return "tackles"
+    if any(k in q for k in ("인터셉트", "가로채기", "intercept")):
+        return "interceptions"
+    if any(k in q for k in ("드리블", "dribble")):
+        return "dribble_succ"
+    if any(k in q for k in ("슈팅", "슛", "shot")):
+        return "shots_total"
+    if any(k in q for k in ("페널티", "패널티")) or re.search(r"\bpk\b", q):
+        return "pen_scored"
     if any(k in q for k in ("도움", "어시", "assist")):
         return "assists"
     if any(k in q for k in ("공격포인트", "공포", "attack")):
@@ -995,6 +1415,7 @@ def _detect_ranking_metric(user_query: str) -> str:
     if any(k in q for k in ("평점", "rating")):
         return "rating"
     return "goals"
+
 
 # GOAL API + CSV 결합 AI 검색 메인 진입점
 def process_ai_search(user_query: str) -> Dict[str, Any]:
@@ -1006,7 +1427,7 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
         }
 
     intent_data = extract_intent(user_query)
-    intent = intent_data.get("intent") or "OUT_OF_SCOPE"
+    intent = (intent_data.get("intent") or "OUT_OF_SCOPE").strip().upper()
     team1 = (intent_data.get("primary_team") or intent_data.get("team_name") or "").strip()
     team2 = (intent_data.get("secondary_team") or "").strip()
     if _normalize_text(team1) in {"premier league", "epl", "프리미어리그"}:
@@ -1014,11 +1435,13 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
     if _normalize_text(team2) in {"premier league", "epl", "프리미어리그"}:
         team2 = ""
     player_name = (intent_data.get("player_name") or "").strip()
-    date_from = intent_data.get("date_from")
-    date_to = intent_data.get("date_to")
+    date_from = _sanitize_date(intent_data.get("date_from"))
+    date_to = _sanitize_date(intent_data.get("date_to"))
+    if date_from and date_to and date_from > date_to:
+        date_from, date_to = date_to, date_from
 
     # 과거 시즌(2026-2027 이전) 날짜·연도가 감지되면 무조건 HISTORICAL로 고정 (할루시네이션 및 불필요한 API 호출 차단)
-    if (date_from and str(date_from) < "2026-07-01") or (date_to and str(date_to) < "2026-07-01"):
+    if (date_from and date_from < "2026-07-01") or (date_to and date_to < "2026-07-01"):
         intent = "HISTORICAL"
 
     # 범위 밖 질문 즉시 차단
@@ -1035,8 +1458,32 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
     real_data: Dict[str, Any] = {}
     sys_prompt = ""
 
+    # 실시간 라이브 경기
+    if intent == "LIVE":
+        real_data = fetch_live_matches()
+        sys_prompt = (
+            "너는 EPL 전문 해설위원이야. 제공된 [실시간 라이브 경기 데이터]를 바탕으로 "
+            "현재 진행 중인 프리미어리그 경기 여부와 스코어, 진행 시간을 정확하게 한국어로 안내해줘."
+        )
+
+    # 구단 상세 정보 (감독, 홈구장, 창단연도, 부상자 명단, 현재 순위)
+    elif intent == "TEAM_INFO":
+        real_data = fetch_team_info(team_name=team1)
+        sys_prompt = (
+            "너는 EPL 전문 해설위원이야. 제공된 [구단 상세 데이터(감독, 홈구장명·연고지·수용인원, 창단연도, 부상자 명단, 현재 순위)]를 바탕으로 "
+            "사용자가 물어본 항목을 정확하고 친절하게 한국어로 답변해줘. 부상자 명단이 비어 있으면 현재 등록된 부상자가 없다고 안내해줘."
+        )
+
+    # 최근 경기 상세 리포트 (득점자·도움·시간·점유율·슈팅·코너킥·패스)
+    elif intent == "MATCH_DETAIL":
+        real_data = fetch_match_detail(team1=team1, team2=team2, date_from=date_from, date_to=date_to)
+        sys_prompt = (
+            "너는 EPL 전문 해설위원이야. 제공된 [경기 상세 리포트(득점자·도움·득점 시간 이벤트 및 점유율·슈팅·유효슈팅·코너킥·패스 통계)]를 바탕으로 "
+            "경기 스코어, 득점자와 도움, 주요 팀 통계를 생생하고 정확하게 한국어로 정리해줘."
+        )
+
     # 승부 예측 / 전력 분석 / 시즌 우승 예측
-    if intent == "PREDICTION":
+    elif intent == "PREDICTION":
         if team1:
             real_data = fetch_pl_prediction_data(team1, team2, date_from, date_to)
             sys_prompt = (
@@ -1062,22 +1509,55 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
         else:
             return _epl_only_response("OUT_OF_SCOPE")
 
-    # 경기 일정 (두 팀 맞대결 일정 포함)
+    # 경기 일정 (두 팀 맞대결 일정 + 이번 주 빅매치 순위표 결합 지원)
     elif intent == "SCHEDULED":
-        real_data = fetch_pl_schedule(team_name=team1, date_from=date_from, date_to=date_to, team2=team2)
-        sys_prompt = (
-            "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 경기 데이터]만 참고해서 정확하고 자연스럽게 한국어로 답변해줘. "
-            "조회된 경기가 0건이면 해당 기간에 예정된 경기가 없다고 정확히 안내해줘."
-        )
+        # '이번 주'/'주말' 질문 시 한국시간 월요일 새벽 경기(영국 일요일 밤) 누락 방지 (+1일 여유)
+        effective_to = date_to
+        if date_to and any(k in user_query for k in ("이번 주", "이번주", "주말", "빅매치")):
+            try:
+                effective_to = (datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+            except ValueError:
+                pass
+        real_data = fetch_pl_schedule(team_name=team1, date_from=date_from, date_to=effective_to, team2=team2)
+        if not real_data.get("error") and any(k in user_query for k in ("빅매치", "주요 경기", "볼만한", "빅 매치")):
+            standings_list = fetch_pl_standings().get("standings", [])
+            rank_map = {st.get("team", ""): int(st.get("rank") or 20) for st in standings_list}
+            pts_map = {st.get("team", ""): st.get("points", "0") for st in standings_list}
+            scored_fixtures = []
+            for m in real_data.get("fixtures", []):
+                h, a = m.get("home_team", ""), m.get("away_team", "")
+                hr = next((r for t, r in rank_map.items() if is_same_team(h, t)), 20)
+                ar = next((r for t, r in rank_map.items() if is_same_team(a, t)), 20)
+                hp = next((p for t, p in pts_map.items() if is_same_team(h, t)), "0")
+                ap = next((p for t, p in pts_map.items() if is_same_team(a, t)), "0")
+                scored_fixtures.append({
+                    **m,
+                    "home_rank": hr, "home_points": hp,
+                    "away_rank": ar, "away_points": ap,
+                    "rank_sum": hr + ar,
+                })
+            # 양 팀 모두 상위권인 경기(순위 합이 낮은 순) TOP 5를 빅매치 후보로 선별
+            scored_fixtures.sort(key=lambda x: (x["rank_sum"], x.get("date", "")))
+            real_data["recommended_big_matches"] = scored_fixtures[:5]
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 recommended_big_matches(양 팀의 현재 순위 합이 가장 높은 상위권 빅매치 TOP 5)를 중심으로 "
+                "가장 주목할 만한 이번 주 빅매치 TOP 3~5를 선정해, 각 경기의 한국시간(KST) 킥오프 시각과 양 팀의 실제 현재 순위·승점, 관전 포인트를 깔끔하게 한국어로 추천해줘. "
+                "하위권 팀과의 일방적인 경기는 빅매치로 꼽지 마."
+            )
+        else:
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 경기 데이터]만 참고해서 정확하고 자연스럽게 한국어로 답변해줘. "
+                "조회된 경기가 0건이면 해당 기간에 예정된 경기가 없다고 정확히 안내해줘."
+            )
 
-    # 순위표
+    # 순위표 (전체 + 홈/원정 성적 포함)
     elif intent == "STANDINGS":
         if team1 and not resolve_pl_team(team1):
             return _epl_only_response(intent, _non_epl_team_error(team1)["message"])
         real_data = fetch_pl_standings()
         sys_prompt = (
-            "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 순위표 데이터]의 순위, 승점, 총 득점(goals_for), 총 실점(goals_against)을 "
-            "정확히 비교하여 질문에 맞게 한국어로 답변해줘."
+            "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 순위표 데이터]의 전체 순위, 승점, 득실점뿐만 아니라 "
+            "홈 성적(home_record)과 원정 성적(away_record)도 포함되어 있어. 질문에 맞게 정확한 수치를 비교하여 한국어로 답변해줘."
         )
 
     # 지난 경기 결과 (KST 날짜 및 맞대결 필터 지원)
@@ -1146,8 +1626,18 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
                     return _epl_only_response("OUT_OF_SCOPE", f"'{player_name}' 선수는 현재 2026-2027 프리미어리그(EPL) 소속 선수가 아닙니다.")
                 real_data = p_stats
                 sys_prompt = "너는 EPL 전문 해설위원이야. 제공된 선수의 실제 정보를 왜곡 없이 정확하게 한국어로 설명해줘."
+        elif team1:
+            pos_filter = _detect_position_filter(user_query)
+            real_data = get_team_roster(team1, position=pos_filter)
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 구단의 실제 [선수 명단 데이터]를 바탕으로 "
+                "선수의 한글 이름, 포지션, 등번호, 나이, 키 등을 깔끔하게 정리해서 한국어로 안내해줘."
+            )
         else:
             return _epl_only_response("OUT_OF_SCOPE")
+
+    else:
+        return _epl_only_response("OUT_OF_SCOPE")
 
     # 공통 비-EPL 구단 에러 일괄 처리
     if real_data.get("error") == "NON_EPL_TEAM":
@@ -1172,12 +1662,6 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    test_queries = [
-        "이번주 빅매치 뭐가 잇어",
-    ]
-    for q in test_queries:
-        print(f"\n[질문]: {q}")
-        res = process_ai_search(q)
-        print(f"[의도]: {res.get('intent')}")
-
-        print(f"[답변]:\n{res['answer']}")
+    sample_query = "이번 주 빅매치 추천해줘"
+    res = process_ai_search(sample_query)
+    print(f"[질문]: {sample_query}\n[의도]: {res.get('intent')}\n[답변]:\n{res['answer']}")
