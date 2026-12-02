@@ -22,12 +22,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-col1, col2 = st.columns([4, 1])
-with col1:
-    st.title("Team Information")
-with col2:
-    if st.button('← 리그 & 팀'):
-        st.switch_page('pages/league.py')
+
 
 @st.cache_data(ttl=300)
 def api_get(path: str, params=None):
@@ -61,6 +56,13 @@ except requests.RequestException as e:
 team_name = team.get('team_name_ko') or team.get('team_name_en') or '팀 정보'
 team_name_en = team.get('team_name_en') or team_name
 team_image = team.get('image')
+
+col1, col2 = st.columns([16, 1])
+with col1:
+    st.title(f"{team_name_en} 상세정보")
+with col2:
+    if st.button('← 리그 & 팀'):
+        st.switch_page('pages/league.py')
 
 def normalize_name(name):
     return str(name or "").strip().lower()
@@ -130,6 +132,17 @@ with left:
         st.subheader(f'선수단 ({len(filtered)} 명)')
         if not filtered:
             st.info('해당 조건의 선수가 없습니다')
+
+
+        with st.container(border=True):
+            num_col, name_col, pos_col, country_col, detail_col = st.columns(
+                [0.7, 2.5, 1.2, 1.5, 1], vertical_alignment="center"
+            )
+            num_col.markdown("**등번호**")
+            name_col.markdown("**이름**")
+            pos_col.markdown('**포지션**')
+            country_col.markdown('**국가**')
+            detail_col.markdown('**선수 정보**')
 
         for player in filtered:
             with st.container(border=True):
