@@ -1,0 +1,22 @@
+../.venv/
+__pycache__/
+*.pyc
+.env
+.idea/
+.pytest_cache/
+*.md
+/docs
+/test
+/data
+
+# 예측 서비스 실행 중 생성되는 캐시와 백업
+*.sqlite3
+*.sqlite3-*
+*.lock
+*.log
+src/backend/prediction/artifacts/*previous*
+src/backend/prediction/artifacts/features.csv
+!src/backend/prediction/data/
+!src/backend/prediction/data/combined/
+!src/backend/prediction/data/combined/all_matches.csv
+!src/backend/prediction/README.md
