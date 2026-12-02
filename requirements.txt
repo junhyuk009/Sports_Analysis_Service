@@ -13,5 +13,6 @@ joblib>=1.4,<2
 filelock>=3.16,<4
 tzdata>=2024.1
 psycopg[binary]>=3.2,<4
-streamlit>=1.40,<2
+streamlit==1.66.1
+openai>=3.45,<4
 apscheduler>=3.10,<4

@@ -28,7 +28,7 @@ load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 OPENAI_MODEL = "gpt-4.1-mini"
-client = OpenAI(api_key=OPENAI_API_KEY, timeout=40.0)
+client = OpenAI(api_key=OPENAI_API_KEY, timeout=40.0) if OPENAI_API_KEY else None
 
 # 내 환경(GOAL_API_KEY) + 팀 공용 환경(AI_API_KEY) 모두 호환
 GOAL_API_KEY = (os.getenv("GOAL_API_KEY") or os.getenv("AI_API_KEY") or "").strip()
@@ -1419,6 +1419,9 @@ def _detect_ranking_metric(user_query: str) -> str:
 
 # GOAL API + CSV 결합 AI 검색 메인 진입점
 def process_ai_search(user_query: str) -> Dict[str, Any]:
+    if client is None:
+        from fastapi import HTTPException
+        raise HTTPException(503, 'AI 검색을 사용하려면 OPENAI_API_KEY를 설정해주세요.')
     if not user_query or not user_query.strip():
         return {
             "intent": "EMPTY",
