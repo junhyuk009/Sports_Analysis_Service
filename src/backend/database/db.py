@@ -1,9 +1,10 @@
+
 import os
 from pathlib import Path
 import pandas as pd
 import psycopg
 from dotenv import load_dotenv
-from psycopg.rows import dict_row # [추가] 조회 결과를 dict 로 받기
+from psycopg.rows import dict_row
 
 # project2 폴더 경로
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -50,6 +51,9 @@ def initialize_db():
     execute_sql("create_dubbing.sql")
     execute_sql("create_search_history.sql")
     execute_sql("create_indexes.sql")
+
+    execute_sql("create_team_cheer_info.sql")
+    execute_sql("insert_team_cheer_info.sql")
 
     print("모든 DB 테이블 생성 완료!")
 
@@ -98,9 +102,13 @@ def save_teams(teams):
             )
 
             save_count += 1
+
     print(f"팀 데이터 {save_count}개 저장 완료!")
 
+
 def save_players():
+    """CSV 선수 데이터를 DB에 저장"""
+
     if not DATABASE_URL:
         raise ValueError("DATABASE_URL을 확인해주세요.")
 
@@ -123,7 +131,6 @@ def save_players():
     for column in required_columns:
         if column not in df.columns:
             raise ValueError(f"CSV에 '{column}' 컬럼이 없습니다.")
-
 
     # SQL 파일 읽기
     sql_path = SQL_DIR / "insert_players.sql"
@@ -168,11 +175,9 @@ def save_players():
     print(f"선수 데이터 {save_count}개 저장 완료!")
 
 
-# ======================================================================
-# [추가] 리그 일정 / 순위 / 팀 선택용 DB 함수
-# ======================================================================
 def _get_database_url():
-    """DATABASE_URL 확인 (core/config.py 가 .env 를 늦게 불러온 경우까지 대비)"""
+    """DATABASE_URL 확인"""
+
     database_url = DATABASE_URL or os.getenv("DATABASE_URL")
 
     if not database_url:
@@ -183,6 +188,7 @@ def _get_database_url():
 
 def _read_sql(filename):
     """sql 폴더의 SQL 파일 읽기"""
+
     with open(SQL_DIR / filename, "r", encoding="utf-8") as file:
         return file.read()
 
@@ -192,8 +198,14 @@ def select_teams():
     팀 목록 조회 (get_teams.sql)
     return: [{"team_id", "team_name_en", "team_name_ko", "image"}, ...]
     """
-    with psycopg.connect(_get_database_url(), row_factory=dict_row) as conn:
-        return conn.execute(_read_sql("get_teams.sql")).fetchall()
+
+    with psycopg.connect(
+        _get_database_url(),
+        row_factory=dict_row
+    ) as conn:
+        return conn.execute(
+            _read_sql("get_teams.sql")
+        ).fetchall()
 
 
 def select_matches():
@@ -202,8 +214,14 @@ def select_matches():
     EPL 한 시즌은 380경기라 전체를 읽고 기간/팀 필터는 파이썬에서 한다.
     return: [{"match_id", "league_id", "home_team_id", ..., "match_datetime", "status"}, ...]
     """
-    with psycopg.connect(_get_database_url(), row_factory=dict_row) as conn:
-        return conn.execute(_read_sql("select_matches.sql")).fetchall()
+
+    with psycopg.connect(
+        _get_database_url(),
+        row_factory=dict_row
+    ) as conn:
+        return conn.execute(
+            _read_sql("select_matches.sql")
+        ).fetchall()
 
 
 def save_matches(matches):
@@ -211,6 +229,7 @@ def save_matches(matches):
     경기 일정/결과 저장 (insert_matches.sql - 있으면 갱신)
     matches: league_logic.convert_match() 결과 리스트
     """
+
     if not matches:
         return 0
 

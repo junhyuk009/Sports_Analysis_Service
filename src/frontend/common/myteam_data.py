@@ -48,6 +48,15 @@ def get_user_team(user_id):
     )
 
 
+def get_team_cheer_info(team_id):
+    """팀 응원 문구 및 대표 색상 조회"""
+    return execute_sql(
+        "select_team_cheer_info.sql",
+        (team_id,),
+        fetch="one"
+    )
+
+
 # Goal API 함수
 @st.cache_data(ttl=3600)
 def get_team_info(team_id):
