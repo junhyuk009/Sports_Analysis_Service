@@ -11,6 +11,7 @@ PERSO_SPACE_SEQ = int(os.getenv("PERSO_SPACE_SEQ", "0"))
 GOAL_API_KEY = os.getenv('GOAL_API_KEY', '').strip()
 GOAL_BASE_URL = "https://api.goal-api.com/v1"
 GOAL_HEADERS = {"Authorization": f"Bearer {GOAL_API_KEY}"}
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 # [추가] EPL 리그 ID (goal_service.team_fixtures 에 하드코딩돼 있던 값)
 GOAL_EPL_LEAGUE_ID = os.getenv('GOAL_EPL_LEAGUE_ID', '')

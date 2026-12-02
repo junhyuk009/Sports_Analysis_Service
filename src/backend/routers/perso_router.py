@@ -72,6 +72,30 @@ async def dubbing_result(project_seq: int):
     except (requests.exceptions.RequestException, ValueError):
         raise HTTPException(404, '해당 프로젝트를 찾을 수 없습니다')
 
+# 더빙 내역이 있는지 조회
+@perso_router.get('/dubbing/existing')
+async def get_existing_dubbing(
+    source_url: str,
+    target_language: Literal['ko', 'en', 'ja', 'es'] = 'ko'
+):
+    result = await rep.get_existing_dubbing(
+        source_url=source_url,
+        target_language=target_language
+    )
+
+    if result is None:
+        return {
+            'found': False,
+            'videoUrl': None
+        }
+
+    return {
+        'found': True,
+        'projectSeq': result['project_seq'],
+        'videoUrl': result['result_url'],
+        'targetLanguage': result['target_language']
+    }
+
 # test
 @perso_router.get('/perso/spaces/{space_seq}/projects/{project_seq}/files')
 async def files(
