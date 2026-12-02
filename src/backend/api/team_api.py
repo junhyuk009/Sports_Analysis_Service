@@ -13,7 +13,7 @@ load_dotenv(ROOT_DIR / ".env")
 # 환경변수 가져오기
 API_KEY = os.getenv("GOAL_API_KEY")
 GOAL_API_URL = os.getenv("GOAL_API_URL")
-PREMIER_LEAGUE_ID = os.getenv("GOAL_EPL_LEAGUE_ID")
+PREMIER_LEAGUE_ID = os.getenv("PREMIER_LEAGUE_ID")
 
 # API 인증 헤더
 HEADERS = {

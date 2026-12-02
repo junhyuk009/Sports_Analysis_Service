@@ -253,7 +253,7 @@ with right:
             st.session_state.guest = True
             st.session_state.change_my_team = False
 
-            st.switch_page("pages/myteam.py")
+            st.switch_page("pages/league.py")
 
     with col2:
         if st.button(
