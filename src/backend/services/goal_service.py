@@ -458,70 +458,25 @@ async def live_commentary():
     return commentary[0]
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+# [추가] 실시간 중계용 (스케줄러에서만 호출 → 사용자 수와 상관없이 호출 횟수 일정)
+# 지금 진행 중인 EPL 경기 목록 (리그 ID 로 필터 → 경기 수와 상관없이 1번 호출)
+async def epl_live_fixtures() -> list:
+    epl_id = await get_epl_id()
+    result = await goal_call('GET', '/fixtures/live', params={'leagueId': epl_id})
+    return result.get('data', []) or []
+
+# 경기 1개 상세 (점수, 상태, 경기 시간 + events/cards/substitutions 포함)
+async def fixture_detail(match_id: str) -> dict:
+    result = await goal_call('GET', f'/fixtures/{match_id}')
+    data = result.get('data') or {}
+    return data if isinstance(data, dict) else {}
+
+# 경기 1개 하위 정보 (상세에 events 등이 없을 때 따로 조회)
+# kind: 'events' | 'cards' | 'substitutions' | 'commentary'
+async def fixture_sub(match_id: str, kind: str) -> list:
+    result = await goal_call('GET', f'/fixtures/{match_id}/{kind}')
+    data = result.get('data') or []
+    return data if isinstance(data, list) else []
 
 
 
