@@ -7,6 +7,7 @@ from common.myteam_data import (
     get_teams,
     get_user_team,
     update_user_team,
+    get_team_cheer_info,
     get_team_info,
     get_team_standing,
     get_recent_five_results,
@@ -176,11 +177,13 @@ def show_team_select(user_id, my_team_id):
 
 
 # 팀 기본 정보 표시
-def show_team_info(team_info):
+def show_team_info(team_info, team_id):
     with st.container(border=True):
         st.write("MY CLUB / PREMIER LEAGUE")
 
-        info_col, detail_col = st.columns([1, 1])
+        cheer_info = get_team_cheer_info(team_id)
+
+        info_col, cheer_col, detail_col = st.columns([1, 5, 1])
 
         with info_col:
             if team_info.get("badge"):
@@ -193,6 +196,38 @@ def show_team_info(team_info):
                 "·",
                 team_info["name"]
             )
+
+        with cheer_col:
+            if cheer_info:
+                cheer_message = html.escape(str(cheer_info[2]))
+                primary_color = str(cheer_info[3] or "#FFFFFF")
+
+                if (
+                    len(primary_color) != 7
+                    or not primary_color.startswith("#")
+                    or any(char not in "0123456789abcdefABCDEF" for char in primary_color[1:])
+                ):
+                    primary_color = "#FFFFFF"
+
+                st.markdown(
+                    f"""
+                    <div style="
+                        display:flex;
+                        align-items:center;
+                        justify-content:center;
+                        height:180px;
+                        text-align:center;
+                        font-size:40px;
+                        font-weight:bold;
+                        color:{primary_color};
+                    ">
+                        {cheer_message}
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+            else:
+                st.write("응원 문구 정보가 없습니다.")
 
         with detail_col:
             st.header(
@@ -543,8 +578,7 @@ else:
             left_col, right_col = st.columns([8, 2])
 
             with left_col:
-
-                show_team_info(team_info)
+                show_team_info(team_info, team_id)
                 show_team_standing(team_id)
                 show_upcoming_matches(team_id)
 
