@@ -111,7 +111,26 @@ async def dubbing_result(project_seq: int, result_url: str):
 
             return cur.rowcount > 0
 
+# DB에 저장된 완료 더빙 영상 조회
+async def get_existing_dubbing(
+    source_url: str,
+    target_language: str
+):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(sql_text('select_dubbing.sql'))
+            rows = await cur.fetchall()
 
+    for row in rows:
+        if (
+            row['source_url'] == source_url
+            and row['target_language'] == target_language
+            and row['status'] == 'Y'
+            and row['result_url']
+        ):
+            return row
+
+    return None
 
 
 
