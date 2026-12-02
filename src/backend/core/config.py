@@ -18,3 +18,11 @@ PREMIER_LEAGUE_ID = os.getenv('PREMIER_LEAGUE_ID', '')
 # [추가] 순위표 캐시 시간(초) / 같은 기간 일정 재호출 최소 간격(초) - API 호출 횟수 절약
 STANDINGS_CACHE_SECONDS = int(os.getenv('STANDINGS_CACHE_SECONDS', '600'))
 FIXTURES_RESYNC_SECONDS = int(os.getenv('FIXTURES_RESYNC_SECONDS', '60'))
+
+# [추가] 실시간 중계 스케줄러
+LIVE_SCHEDULER_ENABLED = (os.getenv('LIVE_SCHEDULER_ENABLED') or 'true').lower() == 'true'  # false 면 스케줄러 끔
+LIVE_POLL_SECONDS = int(os.getenv('LIVE_POLL_SECONDS') or '30')            # 경기 중 Goal API 조회 간격(초)
+LIVE_WINDOW_BEFORE_MINUTES = int(os.getenv('LIVE_WINDOW_BEFORE_MINUTES') or '15')   # 킥오프 몇 분 전부터 조회
+LIVE_WINDOW_AFTER_MINUTES = int(os.getenv('LIVE_WINDOW_AFTER_MINUTES') or '150')    # 킥오프 몇 분 후까지 조회
+LIVE_KEEP_FINISHED_MINUTES = int(os.getenv('LIVE_KEEP_FINISHED_MINUTES') or '30')   # 종료 경기를 캐시에 남겨둘 시간
+FIXTURES_SYNC_HOURS = int(os.getenv('FIXTURES_SYNC_HOURS') or '6')         # 일정 자동 동기화 간격(시간)
