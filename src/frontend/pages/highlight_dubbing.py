@@ -1,8 +1,6 @@
 # highlight_dubbing.py
 # python -m streamlit run src/frontend/pages/highlight_dubbing.py
 
-
-from http.client import HTTPException
 import streamlit as st
 import requests
 import yt_dlp
@@ -111,6 +109,29 @@ def get_dubbing_progress(project_seq):
         requests.get,
         f"/api/v1/dubbing/{project_seq}/progress"
     )
+
+# 더빙 자동 풀링
+@st.fragment(run_every="5s")
+def show_dubbing_progress(project_seq):
+    progress, error = get_dubbing_progress(project_seq)
+
+    if error:
+        st.error(error)
+        return
+
+    percent = progress.get("progress", 0)
+    status = progress.get("progressReason", "진행 중")
+
+    st.progress(
+        percent,
+        text=f"더빙 진행률: {percent}%"
+    )
+
+    if progress.get("hasFailed"):
+        st.error("더빙 작업 실패")
+
+    elif status == "Completed":
+        st.success("더빙 완료!")
 
 # 더빙 결과 조회
 def get_dubbing_result(project_seq):
@@ -244,6 +265,9 @@ if videos:
 
         st.success("이미 더빙한 영상입니다.")
 
+        st.divider()
+        st.subheader('더빙 영상')
+
         st.video(existing["videoUrl"])
 
     else:
@@ -277,27 +301,15 @@ if project_seq is not None and not existing_found:
     st.divider()
     st.subheader("더빙 진행 상황")
 
-    if st.button("진행 상황 확인"):
-        progress, error = get_dubbing_progress(project_seq)
+    progress, error = get_dubbing_progress(project_seq)
 
-        if error:
-            st.error(error)
-        else:
-            percent = progress.get('progress', 0)
-            status = progress.get('progressReason', '진행 중')
+    if error:
+        st.error(error)
+    else:
+        show_dubbing_progress(project_seq)
 
-            st.progress(
-                percent,
-                text=f'더빙 진행률: {percent}%',
-            )
-
-            if progress.get('hasFailed'):
-                st.error('더빙에 실패했습니다')
-
-            elif status == 'Completed':
-                st.success('더빙이 완료되었습니다')
-            else:
-                st.info(f'현재 상태: {status}')
+    st.divider()
+    st.subheader('더빙 결과')
 
     if st.button("더빙 결과 확인"):
         result, error = get_dubbing_result(project_seq)
