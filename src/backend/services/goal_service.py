@@ -6,7 +6,7 @@ from src.backend.core.config import (
     GOAL_API_KEY,
     GOAL_BASE_URL,
     GOAL_HEADERS,
-    GOAL_EPL_LEAGUE_ID  # [추가]
+    PREMIER_LEAGUE_ID  # [추가]
 )
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -223,8 +223,8 @@ async def team_fixtures():
 _epl_id_cache = {}
 
 async def get_epl_id() -> str:
-    if GOAL_EPL_LEAGUE_ID:
-        return GOAL_EPL_LEAGUE_ID
+    if PREMIER_LEAGUE_ID:
+        return PREMIER_LEAGUE_ID
     if 'id' in _epl_id_cache:
         return _epl_id_cache['id']
 
