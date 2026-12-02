@@ -1592,12 +1592,34 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
                 "만약 is_premier_league가 False이거나 note에 국가대표팀/타 대회 기록임이 명시되어 있다면 답변 서두에 반드시 명확히 밝혀줘."
             )
         else:
-            sort_by = _detect_ranking_metric(user_query)
-            real_data = fetch_pl_scorers(player_name="", team_name=team1, sort_by=sort_by)
-            sys_prompt = (
-                "너는 EPL 전문 해설위원이야. 제공된 [GOAL API 데이터]의 ranking_type과 rank(공동 순위 포함)를 "
-                "정확히 그대로 따라 한국어로 답변해줘. 순위와 수치(골/도움/공격포인트/평점)를 임의로 바꾸거나 순서를 섞지 마."
-            )
+            q_low = user_query.lower()
+            wants_goals = any(k in q_low for k in ("득점", "골", "goal", "scorer"))
+            wants_assists = any(k in q_low for k in ("도움", "어시", "assist"))
+            if wants_goals and wants_assists:
+                goals_data = fetch_pl_scorers(player_name="", team_name=team1, sort_by="goals")
+                if goals_data.get("error") == "NON_EPL_TEAM":
+                    real_data = goals_data
+                else:
+                    assists_data = fetch_pl_scorers(player_name="", team_name=team1, sort_by="assists")
+                    real_data = {
+                        "league": "Premier League",
+                        "season": "2026-2027",
+                        "team": goals_data.get("team", "전체"),
+                        "goals_ranking": goals_data.get("rankings", [])[:10],
+                        "assists_ranking": assists_data.get("rankings", [])[:10],
+                    }
+                sys_prompt = (
+                    "너는 EPL 전문 해설위원이야. 제공된 [GOAL API 데이터]의 goals_ranking(득점 순위)과 "
+                    "assists_ranking(도움 순위) 두 가지 순위표를 모두 빠짐없이 구분하여, rank(공동 순위 포함)와 수치를 "
+                    "정확히 그대로 따라 한국어로 깔끔하게 정리해줘."
+                )
+            else:
+                sort_by = _detect_ranking_metric(user_query)
+                real_data = fetch_pl_scorers(player_name="", team_name=team1, sort_by=sort_by)
+                sys_prompt = (
+                    "너는 EPL 전문 해설위원이야. 제공된 [GOAL API 데이터]의 ranking_type과 rank(공동 순위 포함)를 "
+                    "정확히 그대로 따라 한국어로 답변해줘. 순위와 수치(골/도움/공격포인트/평점)를 임의로 바꾸거나 순서를 섞지 마."
+                )
 
     # 선수 프로필 및 신체 스펙 (팀별 스펙 필터링 + 다중 선수 지원)
     elif intent == "PLAYER_PROFILE":
