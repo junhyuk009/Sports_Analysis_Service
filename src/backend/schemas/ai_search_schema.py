@@ -33,7 +33,7 @@ class AISearchResponse(BaseModel):
     intent: str = Field(default="AI_SEARCH", description="파악된 질문 의도 (SCORERS, SCHEDULE, PROFILE 등)")
     answer: str = Field(..., description="AI가 생성한 최종 한국어 답변")
     sources: Optional[List[Dict[str, Any]]] = Field(
-        default=[],
+        default_factory=list,
         description="답변의 근거가 된 Goal API / CSV 실제 데이터"
     )
     created_at: str = Field(
@@ -55,4 +55,4 @@ class SearchHistoryItem(BaseModel):
 class SearchHistoryListResponse(BaseModel):
     success: bool = Field(True, description="조회 성공 여부")
     count: int = Field(0, description="조회된 기록 개수")
-    history: List[SearchHistoryItem] = Field(default=[], description="최근 검색 기록 목록 (최신순)")
+    history: List[SearchHistoryItem] = Field(default_factory=list, description="최근 검색 기록 목록 (최신순)")
