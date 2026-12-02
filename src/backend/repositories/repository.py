@@ -132,7 +132,15 @@ async def get_existing_dubbing(
 
     return None
 
-
+# 선수단 조회
+async def list_players_by_team(team_id: str):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                sql_text('select_players_by_team.sql'),
+                (team_id,)
+            )
+            return await cur.fetchall()
 
 
 
