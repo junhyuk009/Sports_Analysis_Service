@@ -12,9 +12,8 @@ GOAL_API_KEY = os.getenv('GOAL_API_KEY', '').strip()
 GOAL_BASE_URL = "https://api.goal-api.com/v1"
 GOAL_HEADERS = {"Authorization": f"Bearer {GOAL_API_KEY}"}
 DATABASE_URL = os.getenv("DATABASE_URL")
-
 # [추가] EPL 리그 ID (goal_service.team_fixtures 에 하드코딩돼 있던 값)
-GOAL_EPL_LEAGUE_ID = os.getenv('GOAL_EPL_LEAGUE_ID', '')
+PREMIER_LEAGUE_ID = os.getenv('PREMIER_LEAGUE_ID', '')
 
 # [추가] 순위표 캐시 시간(초) / 같은 기간 일정 재호출 최소 간격(초) - API 호출 횟수 절약
 STANDINGS_CACHE_SECONDS = int(os.getenv('STANDINGS_CACHE_SECONDS', '600'))
