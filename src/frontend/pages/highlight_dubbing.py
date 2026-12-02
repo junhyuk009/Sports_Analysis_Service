@@ -110,6 +110,7 @@ def get_dubbing_progress(project_seq):
         f"/api/v1/dubbing/{project_seq}/progress"
     )
 
+# 더빙 자동 풀링
 @st.fragment(run_every="5s")
 def show_dubbing_progress(project_seq):
     progress, error = get_dubbing_progress(project_seq)
