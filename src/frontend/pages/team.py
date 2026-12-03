@@ -33,6 +33,7 @@ if team_id:
 
 if not team_id:
     st.warning('팀을 먼저 선택해주세요')
+    st.stop()
 
 try:
     team = api_get(f"/api/v1/team/db/{team_id}")
@@ -165,7 +166,10 @@ with left:
                 country_col.write(player.get("country") or "-")
                 if detail_col.button("상세보기", key=f"player_{player['id']}"):
                     st.session_state.selected_player_id = player["id"]
-                    st.switch_page("pages/player.py")
+                    st.switch_page(
+                        "pages/player.py",
+                        query_params={"player_id": player["id"]}
+                    )
 
         st.caption(f"전체 {total_players}명 | {page} / {total_pages} 페이지")
 

@@ -25,4 +25,10 @@ LIVE_POLL_SECONDS = int(os.getenv('LIVE_POLL_SECONDS') or '30')            # 경
 LIVE_WINDOW_BEFORE_MINUTES = int(os.getenv('LIVE_WINDOW_BEFORE_MINUTES') or '15')   # 킥오프 몇 분 전부터 조회
 LIVE_WINDOW_AFTER_MINUTES = int(os.getenv('LIVE_WINDOW_AFTER_MINUTES') or '150')    # 킥오프 몇 분 후까지 조회
 LIVE_KEEP_FINISHED_MINUTES = int(os.getenv('LIVE_KEEP_FINISHED_MINUTES') or '30')   # 종료 경기를 캐시에 남겨둘 시간
-FIXTURES_SYNC_HOURS = int(os.getenv('FIXTURES_SYNC_HOURS') or '6')         # 일정 자동 동기화 간격(시간)
+FIXTURES_SYNC_HOURS = int(os.getenv('FIXTURES_SYNC_HOURS') or '6')
+
+# [추가] 경기별 선수 기록 수집 (선수 상세 - 최근 출전 기록)
+MATCH_STATS_SYNC_MINUTES = int(os.getenv('MATCH_STATS_SYNC_MINUTES') or '30')    # 수집 작업 간격(분)
+MATCH_STATS_PER_RUN = int(os.getenv('MATCH_STATS_PER_RUN') or '10')               # 한 번에 수집할 경기 수 (경기당 API 2번)
+MATCH_STATS_LOOKBACK_DAYS = int(os.getenv('MATCH_STATS_LOOKBACK_DAYS') or '60')   # 며칠 전 경기까지 수집할지
+MATCH_STATS_MAX_ATTEMPTS = int(os.getenv('MATCH_STATS_MAX_ATTEMPTS') or '6')      # 실패/라인업 없음 재시도 횟수         # 일정 자동 동기화 간격(시간)

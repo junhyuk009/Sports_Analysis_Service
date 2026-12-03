@@ -65,6 +65,26 @@ def get_top_players(limit=5, refresh=False):
     return call_api("/api/v1/top_players", {"limit": limit, "refresh": refresh})
 
 
+def get_player(player_id):
+    """[추가] 선수 상세 (/api/v1/players/{player_id})"""
+    return call_api(f"/api/v1/players/{player_id}")
+
+
+def get_player_stats(player_id):
+    """[추가] 선수 시즌 통계 (/api/v1/players/{player_id}/stats)"""
+    return call_api(f"/api/v1/players/{player_id}/stats")
+
+
+def get_player_recent(player_id, limit=5):
+    """[추가] 선수 최근 출전 기록 (/api/v1/players/{player_id}/recent)"""
+    return call_api(f"/api/v1/players/{player_id}/recent", {"limit": limit})
+
+
+def get_team_players(team_id):
+    """[추가] 팀 선수단 (/api/v1/players/team/{team_id})"""
+    return call_api(f"/api/v1/players/team/{team_id}")
+
+
 def all_matches(fixtures):
     """일정 응답(날짜별 묶음) → 경기 리스트 (시간순)"""
     return [match for day in fixtures["days"] for match in day["matches"]]

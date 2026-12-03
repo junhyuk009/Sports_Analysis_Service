@@ -51,7 +51,7 @@ def initialize_db():
     execute_sql("create_dubbing.sql")
     execute_sql("create_search_history.sql")
     execute_sql("create_indexes.sql")
-
+    execute_sql("create_match_player_stats.sql")  # [추가] 경기별 선수 기록
     execute_sql("create_team_cheer_info.sql")
     execute_sql("insert_team_cheer_info.sql")
 

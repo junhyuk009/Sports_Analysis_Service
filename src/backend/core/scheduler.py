@@ -7,6 +7,8 @@
 # 등록된 작업
 #   live_poll     : LIVE_POLL_SECONDS(30초)마다 실시간 중계 갱신 → logic/live_logic.poll_live
 #   fixtures_sync : FIXTURES_SYNC_HOURS(6시간)마다 일정 동기화 → 라이브 시간대 판단에 필요
+#   match_stats   : [추가] MATCH_STATS_SYNC_MINUTES(30분)마다 끝난 경기의 선수 기록 수집
+#                   → logic/match_stats_logic.sync_pending_matches (선수 상세 - 최근 출전 기록)
 #
 # ⚠️ uvicorn 을 --workers 2 이상으로 띄우면 작업자마다 스케줄러가 따로 돌아서
 #    API 호출이 배로 늘고 캐시도 따로 생긴다 → 워커 1개로 실행 (기본값)
@@ -19,8 +21,9 @@ from src.backend.core.config import (
     LIVE_SCHEDULER_ENABLED,
     LIVE_POLL_SECONDS,
     FIXTURES_SYNC_HOURS,
+    MATCH_STATS_SYNC_MINUTES,
 )
-from src.backend.logic import league_logic, live_logic
+from src.backend.logic import league_logic, live_logic, match_stats_logic
 
 scheduler = AsyncIOScheduler(timezone='Asia/Seoul')
 
@@ -32,6 +35,14 @@ async def sync_fixtures_job():
         await league_logic.sync_fixtures(today - timedelta(days=1), today + timedelta(days=50), force=True)
     except Exception as error:
         print(f'[일정 동기화] 오류: {getattr(error, "detail", error)}')
+
+
+async def sync_match_stats_job():
+    """[추가] 끝난 경기의 선수 기록 수집 (경기당 Goal API 2번, 한 번 수집한 경기는 다시 안 부름)"""
+    try:
+        await match_stats_logic.sync_pending_matches()
+    except Exception as error:
+        print(f'[선수 기록 수집] 오류: {getattr(error, "detail", error)}')
 
 
 def start_scheduler():
@@ -59,8 +70,21 @@ def start_scheduler():
         next_run_time=datetime.now(),  # 서버 시작하자마자 한 번
         replace_existing=True,
     )
+    scheduler.add_job(
+        sync_match_stats_job,
+        'interval',
+        minutes=MATCH_STATS_SYNC_MINUTES,
+        id='match_stats_sync',
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now() + timedelta(seconds=30),  # 일정 동기화가 먼저 끝나도록 30초 뒤
+        replace_existing=True,
+    )
     scheduler.start()
-    print(f'[스케줄러] 시작: 실시간 {LIVE_POLL_SECONDS}초 / 일정 {FIXTURES_SYNC_HOURS}시간 간격')
+    print(
+        f'[스케줄러] 시작: 실시간 {LIVE_POLL_SECONDS}초 / 일정 {FIXTURES_SYNC_HOURS}시간 / '
+        f'선수 기록 {MATCH_STATS_SYNC_MINUTES}분 간격'
+    )
 
 
 def stop_scheduler():

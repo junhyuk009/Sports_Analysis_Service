@@ -26,7 +26,8 @@ async def init_db():
         'create_users.sql', 'create_teams.sql', 'create_players.sql',
         'create_matches.sql', 'create_dubbing.sql',
         'create_predictions.sql', 'create_point_history.sql',
-        'create_search_history.sql', 'create_indexes.sql'
+        'create_search_history.sql', 'create_indexes.sql',
+        'create_match_player_stats.sql'  # [추가] 경기별 선수 기록
     ]
     async with db_connection() as conn:
         async with conn.cursor() as cur:

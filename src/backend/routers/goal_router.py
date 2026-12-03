@@ -12,6 +12,8 @@ from fastapi import APIRouter, HTTPException, status, FastAPI
 from pydantic import BaseModel, HttpUrl
 from src.backend.services import goal_service
 from src.backend.logic import league_logic  # [추가]
+from src.backend.logic import player_logic  # [추가] 선수 상세 통계
+from src.backend.logic import match_stats_logic  # [추가] 경기별 선수 기록
 from src.backend.repositories import repository as rep # [추가]
 from src.backend.core.config import GOAL_BASE_URL, GOAL_HEADERS
 
@@ -127,22 +129,112 @@ async def get_team_from_db(team_id: str):
         detail='팀 정보를 찾을 수 없습니다.'
     )
 
-# [추가] DB 팀 상세정보
-@goal_router.get('/team/db/{team_id}')
-async def get_team_from_db(team_id: str):
-    teams = await rep.list_teams()
-
-    for team in teams:
-        if team['team_id'] == team_id:
-            return team
-
-    raise HTTPException(404, '팀 정보를 찾을 수 없습니다.')
-
-
 # [추가] DB 팀별 선수단
 @goal_router.get('/players/team/{team_id}')
 async def get_players_by_team(team_id: str):
     return await rep.list_players_by_team(team_id)
+
+
+# [추가] 포지션 약어 → 화면 표시용
+POSITION_LABELS = {
+    'GK': 'GOALKEEPER',
+    'DF': 'DEFENDER',
+    'MF': 'MIDFIELDER',
+    'FW': 'FORWARD',
+}
+
+def _to_int(value):
+    """DB 의 goals / assists 는 VARCHAR → 숫자로 변환 (없거나 이상하면 0)"""
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+# [추가] DB 선수 상세정보 (+ 소속팀 이름/로고)
+# 예) /api/v1/players/123
+@goal_router.get('/players/{player_id}')
+async def get_player_detail(player_id: int):
+    player = await rep.get_player_detail(player_id)
+    if not player:
+        raise HTTPException(404, '선수 정보를 찾을 수 없습니다.')
+
+    team = next(
+        (t for t in await rep.list_teams() if t.get('team_id') == player.get('team_id')),
+        None
+    ) or {}
+
+    position = player.get('position') or ''
+
+    return {
+        'id': player['id'],
+        'player_en': player.get('player_en'),
+        'player_ko': player.get('player_ko'),
+        'birth_year': player.get('birth_year'),
+        'age': player.get('age'),
+        'country': player.get('country'),
+        'height_cm': player.get('height_cm'),
+        'number': player.get('number'),
+        'position': position,
+        'position_label': POSITION_LABELS.get(position.upper(), position),
+        'image_url': player.get('image_url'),
+        'goals': _to_int(player.get('goals')),
+        'assists': _to_int(player.get('assists')),
+        # 외부 API 연결 정보 (통계 조회용)
+        'api_player_id': player.get('api_player_id'),
+        'match_status': player.get('match_status'),
+        # 소속팀
+        'team_id': player.get('team_id'),
+        'team_en': team.get('team_name_en') or player.get('team'),
+        'team_ko': team.get('team_name_ko') or player.get('team_ko'),
+        'team_image': team.get('image'),
+        'updated_at': player.get('updated_at'),
+    }
+
+
+# [추가] 선수 시즌 통계 - Goal API (팀 스쿼드 10분 캐시)
+# 예) /api/v1/players/123/stats
+# api_player_id 가 없는 선수(매칭 실패)는 stats 가 빈 dict 로 옴
+@goal_router.get('/players/{player_id}/stats')
+async def get_player_stats(player_id: int, refresh: bool = False):
+    player = await rep.get_player_detail(player_id)
+    if not player:
+        raise HTTPException(404, '선수 정보를 찾을 수 없습니다.')
+
+    result = await player_logic.get_player_stats(player, refresh)
+
+    # 골/도움은 DB(top-scorers 동기화 값)와 API 중 큰 값 사용
+    stats = result['stats']
+    for key in ('goals', 'assists'):
+        db_value = _to_int(player.get(key))
+        if stats.get(key) is None or db_value > stats[key]:
+            stats[key] = db_value
+
+    return result
+
+
+# [추가] 선수 최근 출전 기록 - DB(match_player_stats)만 읽음, Goal API 호출 없음
+# 예) /api/v1/players/123/recent?limit=5
+@goal_router.get('/players/{player_id}/recent')
+async def get_player_recent(player_id: int, limit: int = 5):
+    player = await rep.get_player_detail(player_id)
+    if not player:
+        raise HTTPException(404, '선수 정보를 찾을 수 없습니다.')
+
+    return await match_stats_logic.get_recent_matches(player, min(max(limit, 1), 10))
+
+
+# [추가] 경기별 선수 기록 수동 수집 (스케줄러를 기다리지 않고 바로 채울 때 / 개발용)
+# 예) POST /api/v1/match_stats/sync?limit=10   → 아직 수집 안 한 경기 10개
+@goal_router.post('/match_stats/sync')
+async def sync_match_stats(limit: int = 10):
+    return await match_stats_logic.sync_pending_matches(min(max(limit, 1), 50))
+
+
+# 예) POST /api/v1/match_stats/sync/{match_id}  → 특정 경기 1개 (다시 수집도 가능)
+@goal_router.post('/match_stats/sync/{match_id}')
+async def sync_one_match_stats(match_id: str):
+    return {'match_id': match_id, 'status': await match_stats_logic.sync_match(match_id)}
 
 
 # [추가] 리그 일정 - DB 우선, 필요할 때만 Goal API 호출 후 DB 저장
@@ -332,6 +424,3 @@ async def get_live_commentary():
         })
 
     return results
-
-
-
