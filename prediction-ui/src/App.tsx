@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Team={name:string;modelName:string;color:string;short:string;rank:string;form:string;goals:string;conceded:string;image?:string}
+type Team={name:string;modelName:string;color:string;short:string;rank:string|number|null;detailsUrl?:string;form:string;goals:string;conceded:string;image?:string}
 type Fixture={id:string;home:number;away:number;date:string;time:string;win:number;draw:number;venue:string}
 type Prediction={percentages:{home_win:number;draw:number;away_win:number};points:{home_win:number|null;draw:number|null;away_win:number|null}}
 const dayKey=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
@@ -14,6 +14,7 @@ function Badge({ team, large = false }: { team: Team; large?: boolean }) {
     <text x="20" y="27" textAnchor="middle" fill="white" fontSize="11" fontWeight="800">{team.short}</text>
   </svg>
 }
+function TeamName({team}:{team:Team}){return team.detailsUrl?<a href={team.detailsUrl} onClick={event=>{if(window.parent!==window){event.preventDefault();const teamId=new URL(team.detailsUrl!,window.location.href).searchParams.get("team_id");if(teamId)window.parent.postMessage({type:"prediction:team",teamId},new URL(team.detailsUrl!,window.location.href).origin)}}} className="underline-offset-4 hover:underline" aria-label={`${team.name} 팀 상세 정보`}>{team.name}</a>:<span>{team.name}</span>}
 function CalendarIcon() {
   return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 2v6m10-6v6M3 11h18" /></svg>
 }
@@ -32,10 +33,16 @@ export default function App() {
   const hasMatches=fixtures.length>0
   const match=fixtures[Math.min(selected,fixtures.length-1)]??{id:'',home:0,away:1,date:dayKey(date),time:'',win:0,draw:0,venue:''}
   const home=teams[match.home],away=teams[match.away]
-  useEffect(()=>{setPrediction(null);setPredicting(false)},[match.id])
-  const requestId=useRef(0)
-  useEffect(()=>{requestId.current+=1},[match.id])
-  const predict=async()=>{const id=++requestId.current;setPredicting(true);setError('');try{const r=await read<Prediction>('/api/model/predict',{home_team:home.modelName,away_team:away.modelName,date:match.date});if(id===requestId.current)setPrediction(r)}catch(e){if(id===requestId.current)setError((e as Error).message)}finally{if(id===requestId.current)setPredicting(false)}}
+  useEffect(()=>{
+    setPrediction(null);setError('');
+    if(!hasMatches||!home||!away){setPredicting(false);return}
+    const controller=new AbortController();setPredicting(true)
+    read<Prediction>('/api/model/predict',{home_team:home.modelName,away_team:away.modelName,date:match.date},controller.signal)
+      .then(r=>{if(!controller.signal.aborted)setPrediction(r)})
+      .catch(e=>{if(e.name!=='AbortError')setError(e.message)})
+      .finally(()=>{if(!controller.signal.aborted)setPredicting(false)})
+    return()=>controller.abort()
+  },[match.id,match.date,home?.modelName,away?.modelName,hasMatches])
   const refresh=async()=>{setRefreshing(true);setError('');try{const d=await read<any>('/api/ui/refresh',{});const rows=convert(d.fixtures,teams);setAllFixtures(rows);setSelected(0);if(rows.length)setDate(new Date(rows[0].date+'T12:00:00'));else setError('향후 14일에 예측 가능한 경기가 없습니다.')}catch(e){setError((e as Error).message)}finally{setRefreshing(false)}}
   const win=prediction?.percentages.home_win??0,draw=prediction?.percentages.draw??0,lose=prediction?.percentages.away_win??0
   const closeCalendar = () => { setCalendarOpen(false); trigger.current?.focus() }
@@ -65,7 +72,7 @@ export default function App() {
       <div className="flex min-w-0 flex-col gap-5">
         <section className="min-h-[165px] rounded-2xl bg-[#171f26] px-6 py-5 text-white" aria-label="주요 경기">
           {hasMatches ? <><div className="flex flex-wrap gap-x-12 gap-y-2 border-b border-white/15 pb-4 text-xs text-[#a7b5bd]"><span className="font-semibold tracking-wide">PREMIER LEAGUE</span><span>프리미어리그 · {match.date} {match.time} · {match.venue || "경기 전"}</span></div>
-            <div className="mt-6 flex items-center justify-between gap-2"><div className="flex items-center gap-3"><Badge team={home} large /><div><h2 className="text-xl font-bold sm:text-2xl">{home.name}</h2><p className="mt-1 text-xs text-[#a7b5bd]">홈</p></div></div><div className="text-center"><p className="text-xl font-bold text-[#a7b5bd]">VS</p><span className="mt-3 block rounded-full bg-[#2a3630] px-5 py-1 text-xs">경기 전</span></div><div className="flex items-center gap-3"><Badge team={away} large /><div><h2 className="text-xl font-bold sm:text-2xl">{away.name}</h2><p className="mt-1 text-xs text-[#a7b5bd]">원정</p></div></div></div></>
+            <div className="mt-6 flex items-center justify-between gap-2"><div className="flex items-center gap-3"><Badge team={home} large /><div><h2 className="text-xl font-bold sm:text-2xl"><TeamName team={home}/></h2><p className="mt-1 text-xs text-[#a7b5bd]">홈</p></div></div><div className="text-center"><p className="text-xl font-bold text-[#a7b5bd]">VS</p><span className="mt-3 block rounded-full bg-[#2a3630] px-5 py-1 text-xs">경기 전</span></div><div className="flex items-center gap-3"><Badge team={away} large /><div><h2 className="text-xl font-bold sm:text-2xl"><TeamName team={away}/></h2><p className="mt-1 text-xs text-[#a7b5bd]">원정</p></div></div></div></>
             : <><p className="text-xs font-semibold text-[#a7b5bd]">MATCH DAY</p><h2 className="mt-4 text-[23px] font-bold">날짜를 바꿔 다음 경기를 찾아보세요</h2><p className="mt-5 text-sm text-[#a7b5bd]">경기가 있는 날에는 AI 승부 예측과 분석을 확인할 수 있어요.</p></>}
         </section>
         <section className="rounded-2xl bg-[#171f26] p-4 sm:p-6" aria-label="경기 일정">
@@ -90,13 +97,14 @@ export default function App() {
             : <><p className="mt-6 text-sm text-[#a7b5bd]">조회 결과 0경기</p><div className="flex min-h-[218px] flex-col items-center justify-center text-center"><h3 className="mt-8 text-[22px] font-bold">예정된 경기가 없습니다</h3><p className="mt-4 text-sm text-[#a7b5bd]">다른 날짜를 선택해 경기 일정을 확인해 주세요.</p><button onClick={openCalendar} className="mt-7 min-h-11 rounded-lg bg-[#c5ff59] px-9 text-sm font-semibold text-[#11180c] hover:bg-[#d4ff86]">다른 날짜 선택</button></div></>}
         </section>
         <section className="min-h-[258px] rounded-2xl bg-[#171f26] p-6" aria-live="polite">
-          {hasMatches ? <><div className="flex items-center justify-between"><h2 className="text-xl font-bold">경기 전 승리 예측</h2><span className="text-xs font-semibold text-[#c5ff59]"><button disabled={predicting} onClick={predict} className="rounded-lg bg-[#c5ff59] px-4 py-2 text-[#11180c] disabled:opacity-50">{predicting?"분석 중…":"AI 분석하기"}</button></span></div><p className="mt-2 text-sm text-[#a7b5bd]">{home.name} vs {away.name}</p>
-            {!prediction&&<p className="mt-5 text-sm text-[#a7b5bd]">AI 분석하기를 누르면 실제 승무패 확률과 예상 포인트를 계산합니다.</p>}
+          {hasMatches ? <><div className="flex items-center justify-between"><h2 className="text-xl font-bold">경기 전 승리 예측</h2></div><p className="mt-2 text-sm text-[#a7b5bd]">{home.name} vs {away.name}</p>
+            {!prediction&&<p className="mt-5 text-sm text-[#a7b5bd]">{predicting ? "경기 예측을 계산하고 있습니다…" : "예측 결과를 불러오지 못했습니다."}</p>}
             {prediction&&<><div className="mt-6 flex h-3.5 gap-0.5 overflow-hidden rounded-md" aria-label={`${home.name} ${win}%, 무승부 ${draw}%, ${away.name} ${lose}%`}><div style={{ width: `${win}%` }} className="rounded-r-md bg-[#c5ff59]" /><div style={{ width: `${draw}%` }} className="bg-[#75877c]" /><div style={{ width: `${lose}%` }} className="rounded-l-md bg-[#405d53]" /></div>
             <div className="mt-2 flex justify-between gap-2 text-xs"><span className="font-bold text-[#c5ff59]">{home.name} {win}%</span><span className="text-[#a7b5bd]">무승부 {draw}%</span><span className="font-bold text-[#c5ff59]">{away.name} {lose}%</span></div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">{(['home_win','draw','away_win'] as const).map((k,i)=><div key={k} className="rounded-lg bg-[#222d35] px-2 py-3"><p>{['홈승','무승부','원정승'][i]} 예상 포인트</p><b className="mt-1 block text-lg">{prediction.points[k]===null?'계산 불가':`${prediction.points[k]}점`}</b></div>)}</div></>}
             <div className="mt-5 grid grid-cols-[1fr_90px_1fr] gap-y-3 border-t border-[#303c43] pt-4 text-center text-sm">
-              <div><h3 className="text-lg font-bold">{home.name}</h3><p className="mt-1 text-xs text-[#a7b5bd]">{home.rank}</p></div><span className="self-center font-bold text-[#a7b5bd]">VS</span><div><h3 className="text-lg font-bold">{away.name}</h3><p className="mt-1 text-xs text-[#a7b5bd]">{away.rank}</p></div>
+              <div><div className="flex items-center justify-center gap-2"><Badge team={home}/><h3 className="text-lg font-bold"><TeamName team={home}/></h3></div></div><span className="self-center font-bold text-[#a7b5bd]">VS</span><div><div className="flex items-center justify-center gap-2"><Badge team={away}/><h3 className="text-lg font-bold"><TeamName team={away}/></h3></div></div>
+              <span>{home.rank ? `${home.rank}위` : '정보 없음'}</span><span className="text-xs text-[#a7b5bd]">리그 순위</span><span>{away.rank ? `${away.rank}위` : '정보 없음'}</span>
               <span className="mt-2 font-medium text-[#c5ff59]">{home.form}</span><span className="mt-2 text-xs text-[#a7b5bd]">최근 5경기</span><span className="mt-2 font-medium text-[#c5ff59]">{away.form}</span>
               <span>{home.goals}</span><span className="text-xs text-[#a7b5bd]">평균 득점</span><span>{away.goals}</span>
               <span>{home.conceded}</span><span className="text-xs text-[#a7b5bd]">평균 실점</span><span>{away.conceded}</span>

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import os
 import pandas as pd
 import psycopg
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +23,7 @@ def db_data():
     with psycopg.connect(url,connect_timeout=8,sslmode='require') as conn:
         rows=conn.execute('SELECT m.match_id,m.match_datetime,m.status,h.team_name_en,a.team_name_en FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_datetime>=CURRENT_TIMESTAMP ORDER BY m.match_datetime LIMIT 200').fetchall()
         ranking=conn.execute('SELECT u.nickname,SUM(p.amount) FROM point_history p JOIN users u ON u.user_id=p.user_id GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7').fetchall()
-        badges={goal.canonical_team(n):image for n,image in conn.execute('SELECT team_name_en,image FROM teams') if image}
+        badges={goal.canonical_team(n):{'image':image,'teamId':tid} for tid,n,image in conn.execute('SELECT team_id,team_name_en,image FROM teams')}
     fixtures=[]
     for mid,dt,status,home,away in rows:
         local=dt.astimezone(ZoneInfo('Asia/Seoul'))
@@ -36,6 +37,15 @@ def ui_data():
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False
+    positions={}
+    key=(os.getenv('GOAL_API_KEY') or os.getenv('AI_API_KEY') or '').strip()
+    if key:
+        try:
+            response=goal._get_page('/standings/'+goal.EPL_ID,key,0)
+            positions={goal.canonical_team(r.get('teamName','')):r.get('overallLeaguePosition') for r in response['data']}
+        except (requests.RequestException,ValueError):
+            pass
+    team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
     teams=[]
     for name in names:
         rows=history[(history.home_team==name)|(history.away_team==name)].tail(5)
@@ -43,7 +53,7 @@ def ui_data():
         for r in rows.itertuples():
             a,z=(r.home_goals,r.away_goals) if r.home_team==name else (r.away_goals,r.home_goals)
             gf.append(a);ga.append(z);form.append('승' if a>z else '무' if a==z else '패')
-        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,''),'rank':'학습 이력 기준','form':' '.join(form),'goals':f'{sum(gf)/len(gf):.2f}' if gf else '—','conceded':f'{sum(ga)/len(ga):.2f}' if ga else '—'})
+        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),'form':' '.join(form),'goals':f'{sum(gf)/len(gf):.2f}' if gf else '—','conceded':f'{sum(ga)/len(ga):.2f}' if ga else '—'})
     return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok}
 
 @app.post('/api/ui/refresh')
