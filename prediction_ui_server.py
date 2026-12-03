@@ -52,18 +52,22 @@ def ui_data():
         except (requests.RequestException,ValueError):
             pass
     team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
-    from src.backend.prediction.recent_form import recent_form
-    recent={};recent_error=''
-    if key:
-        try:recent=recent_form(key,set(positions) or set(badges) or set(names))
-        except (requests.RequestException,ValueError,KeyError,TypeError):
-            recent_error='최신 EPL 경기 기록을 불러오지 못했습니다. 잠시 후 새로고침해주세요.'
-    else:recent_error='최신 경기 기록 조회를 위해 Goal API 키가 필요합니다.'
     teams=[]
     for name in names:
-        stats=recent.get(name,{'form':'—','goals':'—','conceded':'—','recentMatchCount':0,'recentMatches':[]})
+        stats={'form':'—','goals':'—','conceded':'—','recentMatchCount':0,'recentMatches':[]}
         teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),'record':records.get(name),**stats})
-    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok,'recentFormError':recent_error}
+    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok}
+
+@app.get('/api/ui/recent')
+def recent_ui(home:str,away:str):
+    from src.backend.prediction.recent_form import recent_form
+    names=set(bundle()['history'].home_team)|set(bundle()['history'].away_team)
+    if home not in names or away not in names:raise HTTPException(422,'팀 이름을 확인해주세요.')
+    key=(os.getenv('GOAL_API_KEY') or os.getenv('AI_API_KEY') or '').strip()
+    if not key:raise HTTPException(503,'최신 경기 기록 조회를 위해 Goal API 키가 필요합니다.')
+    try:return {'teams':recent_form(key,{home,away})}
+    except (requests.RequestException,ValueError,KeyError,TypeError):
+        raise HTTPException(502,'경기 상세 기록을 불러오지 못했습니다. 잠시 후 새로고침해주세요.')
 
 @app.post('/api/ui/refresh')
 def refresh():

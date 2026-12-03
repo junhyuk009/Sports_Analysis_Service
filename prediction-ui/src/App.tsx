@@ -60,6 +60,14 @@ export default function App() {
   const match=fixtures[Math.min(selected,fixtures.length-1)]??{id:'',home:0,away:1,date:dayKey(date),time:'',win:0,draw:0,venue:''}
   const home=teams[match.home],away=teams[match.away]
   useEffect(()=>{
+    if(!hasMatches||!home||!away)return
+    const controller=new AbortController();setRecentFormError('')
+    read<{teams:Record<string,Partial<Team>>}>('/api/ui/recent?'+new URLSearchParams({home:home.modelName,away:away.modelName}),undefined,controller.signal)
+      .then(data=>{if(!controller.signal.aborted)setTeams(list=>list.map(team=>({...team,...data.teams[team.modelName]})))})
+      .catch(e=>{if(e.name!=='AbortError')setRecentFormError(e.message)})
+    return()=>controller.abort()
+  },[home?.modelName,away?.modelName,hasMatches])
+  useEffect(()=>{
     setPrediction(null);setError('');
     if(!hasMatches||!home||!away){setPredicting(false);return}
     const controller=new AbortController();setPredicting(true)
