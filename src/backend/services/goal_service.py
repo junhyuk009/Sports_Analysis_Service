@@ -478,6 +478,15 @@ async def fixture_sub(match_id: str, kind: str) -> list:
     data = result.get('data') or []
     return data if isinstance(data, list) else []
 
+# 경기 1개 통계 조회
+async def fixture_statistics(match_id: str) -> dict:
+    result = await goal_call(
+        'GET',
+        f'/fixtures/{match_id}/statistics'
+    )
+    data = result.get('data') or {}
+    return data if isinstance(data, dict) else {}
+
 # EPL 득점 순위 (골·도움 같이 옴) - 도움 순위도 이 데이터로 계산
 # limit: 최대 100 (도움 순위를 위해 넉넉하게 받음)
 async def league_top_scorers(limit: int = 100) -> list:

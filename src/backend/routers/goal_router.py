@@ -13,6 +13,7 @@ from pydantic import BaseModel, HttpUrl
 from src.backend.services import goal_service
 from src.backend.logic import league_logic  # [추가]
 from src.backend.repositories import repository as rep # [추가]
+from src.backend.core.config import GOAL_BASE_URL, GOAL_HEADERS
 
 goal_router = APIRouter(
     prefix='/api/v1',
@@ -154,6 +155,21 @@ async def get_fixtures(
     refresh: bool = False            # True 면 Goal API 강제 재호출
 ):
     return await league_logic.get_fixtures(date_from, date_to, team_id, refresh)
+
+
+# 종료 경기 상세 통계 + 득점 이벤트 조회
+@goal_router.get('/fixtures/{match_id}/detail')
+async def get_fixture_detail(match_id: str):
+    detail = await goal_service.fixture_detail(match_id)
+    statistics = await goal_service.fixture_statistics(match_id)
+
+    if not detail:
+        raise HTTPException(404, '경기 상세정보를 찾을 수 없습니다.')
+
+    return {
+        'detail': detail,
+        'statistics': statistics
+    }
 
 # [추가] 리그 순위 - Goal API(10분 캐시) + DB 팀 한글 이름/로고
 # 예) /api/v1/standings?my_team_id=팀ID  → 내 팀 is_my_team=true
@@ -316,64 +332,6 @@ async def get_live_commentary():
         })
 
     return results
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

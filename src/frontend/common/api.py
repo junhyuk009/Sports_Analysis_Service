@@ -73,8 +73,8 @@ def all_matches(fixtures):
 def show_match_card(match, show_date=False, highlight_team_id=None):
     """
     경기 1개 카드
-    [시간] [홈 로고] 홈팀  2 : 1  원정팀 [원정 로고] [상태]
-    highlight_team_id: 이 팀 이름을 굵게 + 승/무/패 표시 (MY TEAM 화면용)
+    [시간] [홈 로고] 홈팀  2 : 1 원정팀 [원정 로고] [상태] [상세기록]
+    highlight_team_id: 이 팀 이름을 굵게 + 승/무/패 표시
     """
     home = match["home_team"]
     away = match["away_team"]
@@ -86,7 +86,7 @@ def show_match_card(match, show_date=False, highlight_team_id=None):
 
     def team_name(team):
         name = team["name"] or "-"
-        return f"**{name}**" if team["team_id"] == highlight_team_id or not highlight_team_id else name
+        return f"{name}" if team["team_id"] == highlight_team_id or not highlight_team_id else name
 
     # 내 팀 기준 승/무/패
     badge = match["status_label"]
@@ -102,23 +102,36 @@ def show_match_card(match, show_date=False, highlight_team_id=None):
     when = f"{match['date'][5:]} {match['time']}" if show_date else match["time"]
 
     with st.container(border=True):
-        c_time, c_home_logo, c_home, c_score, c_away, c_away_logo, c_status = st.columns(
-            [1.3, 0.5, 2, 1.2, 2, 0.5, 1]
+        c_time, c_home_logo, c_home, c_score, c_away, c_away_logo, c_status, c_detail = st.columns(
+            [1.3, 0.5, 2, 1.2, 2, 0.5, 1, 1.2]
         )
 
         c_time.write(when)
+
         if home["image"]:
             c_home_logo.image(home["image"], width=28)
+
         c_home.markdown(team_name(home))
         c_score.markdown(f"#### {score}")
         c_away.markdown(team_name(away))
+
         if away["image"]:
             c_away_logo.image(away["image"], width=28)
+
         c_status.write(badge)
+
+        if match.get("status") == "FINISHED":
+            if c_detail.button(
+                "상세기록",
+                key=f"matchdetail{match['match_id']}"
+            ):
+                st.session_state["selected_match"] = match
+                st.session_state["selected_match_id"] = match["match_id"]
+                st.switch_page("pages/match_info.py")
 
 
 # ----------------------------------------------------------------------
-# [추가] 실시간 중계 (백엔드 메모리 캐시를 읽기만 함 → 자주 불러도 Goal API 호출 없음)
+# [추가] 실시간 중계 (백엔드 메모리 캐시를 읽기만 함 → 자주 불러도 Goal API 호출 없음)s
 # ----------------------------------------------------------------------
 @st.cache_data(ttl=5, show_spinner=False)
 def _call_live(path):
