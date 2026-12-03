@@ -367,6 +367,136 @@ async def get_standings(my_team_id=None, refresh=False) -> dict:
     }
 
 
+
+# ======================================================================
+# [추가] 득점 / 도움 TOP 5 (라우터에서 호출)
+#   Goal API top-scorers(골·도움 같이 옴, 10분 캐시) + DB 선수 한글 이름/사진, 팀 로고
+# ======================================================================
+# {'saved_at': time.time(), 'updated_at': str, 'rows': [...]}
+_top_players_cache = {}
+
+
+def _normalize_name(name):
+    return ' '.join(str(name or '').lower().replace('.', ' ').split())
+
+
+def convert_scorer(raw):
+    """Goal API 득점 순위 1줄 → 공통 형식 (goals 가 문자열로 와서 숫자로 변환)"""
+    return {
+        'player_id': str(_pick(raw, 'playerId', 'playerKey', 'player_id') or '') or None,
+        'player_name': raw.get('playerName'),
+        'team_id': str(_pick(raw, 'teamId', 'teamKey') or '') or None,
+        'team_name': raw.get('teamName'),
+        'player_image': _pick(raw, 'playerImage', 'playerPhoto', 'image'),
+        'goals': _to_int(raw.get('goals')) or 0,
+        'assists': _to_int(raw.get('assists')) or 0,
+    }
+
+
+def _rank_rows(rows, key):
+    """
+    key 기준 내림차순 순위 (동점이면 같은 순위: 1, 2, 2, 4 ...)
+    goals 순위 동점 → 도움 많은 순, assists 순위 동점 → 골 많은 순으로 표시
+    """
+    other = 'assists' if key == 'goals' else 'goals'
+    rows = sorted(
+        [row for row in rows if row[key] > 0],
+        key=lambda r: (-r[key], -r[other], r['player_name'] or '')
+    )
+
+    ranked = []
+    for index, row in enumerate(rows):
+        if index > 0 and row[key] == rows[index - 1][key]:
+            rank = ranked[-1]['rank']
+        else:
+            rank = index + 1
+        ranked.append({**row, 'rank': rank})
+    return ranked
+
+
+def _last_name(name):
+    tokens = _normalize_name(name).split()
+    return tokens[-1] if tokens else ''
+
+
+def _attach_player_info(row, players_by_id, players_by_name, players_by_team_last, teams_by_id, teams_by_name):
+    """DB 의 한글 이름 / 사진 / 팀 로고 붙이기"""
+    player = (
+        players_by_id.get(row['player_id'])                              # 1) API 선수 ID
+        or players_by_name.get(_normalize_name(row['player_name']))       # 2) 이름 그대로
+        or players_by_team_last.get(                                      # 3) 팀 + 성 ('M. Salah' ↔ 'Mohamed Salah')
+            ((row['team_name'] or '').lower(), _last_name(row['player_name'])))
+        or {}
+    )
+    team = teams_by_id.get(row['team_id']) or teams_by_name.get((row['team_name'] or '').lower())
+    team_id = team['team_id'] if team else row['team_id']
+
+    return {
+        'rank': row['rank'],
+        'player_id': row['player_id'],
+        'name': player.get('player_ko') or row['player_name'],   # 한글 이름 우선
+        'name_en': row['player_name'],
+        'position': player.get('position'),
+        'image': player.get('image_url') or row['player_image'],
+        'team': team_info(team_id, team, row['team_name']),
+        'goals': row['goals'],
+        'assists': row['assists'],
+    }
+
+
+async def get_top_players(limit=5, refresh=False) -> dict:
+    cache_alive = _top_players_cache and time.time() - _top_players_cache['saved_at'] < STANDINGS_CACHE_SECONDS
+
+    if refresh or not cache_alive:
+        try:
+            raw_rows = await goal_service.league_top_scorers(100)
+            _top_players_cache.update({
+                'saved_at': time.time(),
+                'updated_at': datetime.now(KST).isoformat(),
+                'rows': [convert_scorer(raw) for raw in raw_rows if raw.get('playerName')],
+            })
+        except HTTPException:
+            if not _top_players_cache:
+                raise
+            print('득점 순위 API 호출 실패, 이전 캐시로 응답')
+
+    rows = _top_players_cache['rows']
+
+    # DB 정보 (선수: API ID → 영문 이름, 팀: ID → 영문 이름)
+    players = db.select_players_for_ranking()
+    players_by_id = {str(p['api_player_id']): p for p in players if p['api_player_id']}
+    players_by_name = {}
+    team_last_count = {}
+    players_by_team_last = {}
+    for p in players:
+        for name in (p['api_player_name'], p['player_en']):
+            if name:
+                players_by_name.setdefault(_normalize_name(name), p)
+        key = ((p['team'] or '').lower(), _last_name(p['player_en']))
+        team_last_count[key] = team_last_count.get(key, 0) + 1
+        players_by_team_last[key] = p
+    # 같은 팀에 성이 같은 선수가 둘 이상이면 잘못 매칭될 수 있으니 제외
+    players_by_team_last = {k: v for k, v in players_by_team_last.items() if team_last_count[k] == 1}
+
+    teams = db.select_teams()
+    teams_by_id = {team['team_id']: team for team in teams}
+    teams_by_name = {(team['team_name_en'] or '').lower(): team for team in teams}
+
+    def top(key):
+        return [
+            _attach_player_info(row, players_by_id, players_by_name, players_by_team_last, teams_by_id, teams_by_name)
+            for row in _rank_rows(rows, key)[:limit]
+        ]
+
+    return {
+        'updated_at': _top_players_cache['updated_at'],
+        'goals': top('goals'),
+        'assists': top('assists'),
+        # 도움 순위는 Goal API 득점 순위 상위 100명 안에서 계산
+        'note': '도움 순위는 득점 순위 상위 100명 기준입니다',
+    }
+
+
 # 직접 실행: 앞뒤 30일 일정 DB 적재
 if __name__ == '__main__':
     import asyncio

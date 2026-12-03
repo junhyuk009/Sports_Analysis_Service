@@ -164,6 +164,16 @@ async def get_standings(
 ):
     return await league_logic.get_standings(my_team_id, refresh)
 
+# [추가] 득점 / 도움 TOP N - Goal API(10분 캐시) + DB 선수 한글 이름/사진
+# 예) /api/v1/top_players?limit=5
+@goal_router.get('/top_players')
+async def get_top_players(
+    limit: int = 5,
+    refresh: bool = False
+):
+    return await league_logic.get_top_players(min(max(limit, 1), 20), refresh)
+
+
 ## 실시간 경기
 # epl 실시간 경기 이벤트 로그(홈팀, 원정팀 안나옴)
 @goal_router.get('/live_match')

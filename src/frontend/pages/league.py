@@ -1,25 +1,22 @@
 # 리그 팀&순위 페이지 <<>> 팀 상세 정보 페이지
 #  - 일정 / 순위 전환 : FastAPI 호출 (Goal API + DB 를 백엔드가 처리)
 #  - 팀 선택 목록     : DB 직접 조회 (myteam.py 와 같은 방식, get_teams.sql)
-# ※ 백엔드 서버가 켜져 있어야 함:  python -m uvicorn src.backend.main:app --reload
 import os
+import html
 from datetime import date, timedelta
+import pandas as pd
 import psycopg
-import requests
 import streamlit as st
 from pathlib import Path
 from common.header import show_header
+from common.api import get_fixtures, get_standings, get_top_players, clear_api_cache, show_match_card, call_api
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
-
 
 show_header() # 상단 바
 hide_sidebar() # 사이드바 숨김
 
 st.title("League & Rank")
-
-# FastAPI 주소
-API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
 
 # ----------------------------------------------------------------------
@@ -35,28 +32,7 @@ def get_teams():
 
 
 # ----------------------------------------------------------------------
-# API 함수 (FastAPI 호출)
-# ----------------------------------------------------------------------
-@st.cache_data(ttl=60)
-def call_api(path, params):
-    """FastAPI 호출 → (데이터, 오류메시지)"""
-    try:
-        response = requests.get(f"{API_BASE_URL}{path}", params=params, timeout=30)
-    except requests.RequestException:
-        return None, "백엔드 서버에 연결할 수 없습니다. uvicorn 이 실행 중인지 확인해주세요."
-
-    if response.status_code >= 400:
-        try:
-            detail = response.json().get("detail")
-        except ValueError:
-            detail = response.text[:200]
-        return None, f"데이터를 불러오지 못했습니다. ({response.status_code}) {detail}"
-
-    return response.json(), None
-
-
-# ----------------------------------------------------------------------
-# 상단 컨트롤: 일정/순위 전환 + 팀 선택
+# 상단: 일정/순위 전환 + 팀 선택 + 새로고침
 # ----------------------------------------------------------------------
 my_team_id = st.session_state.get("my_team_external_id")
 
@@ -70,7 +46,7 @@ with col1:
     view = st.segmented_control(
         "보기",
         options=["일정", "순위"],
-        default="일정",
+        default="순위",
         key="league_view",
         label_visibility="collapsed",
     ) or "일정"
@@ -83,16 +59,13 @@ with col2:
         index=team_options.index(my_team_id) if my_team_id in team_options else 0,
         format_func=lambda team_id: "전체 팀" if team_id is None else team_names[team_id],
         key="league_team",
-        label_visibility="collapsed"
+        label_visibility="collapsed",
     )
 
 with col3:
-    if st.button("새로고침", use_container_width=True):
-        call_api.clear()
-        st.session_state.league_refresh = True
-
-
-refresh = st.session_state.pop("league_refresh", False)
+    refresh = st.button("새로고침", use_container_width=True)
+    if refresh:
+        clear_api_cache()
 
 
 # ----------------------------------------------------------------------
@@ -111,15 +84,7 @@ def show_fixtures():
         st.info("시작일과 종료일을 선택해주세요.")
         return
 
-    params = {
-        "date_from": period[0].isoformat(),
-        "date_to": period[1].isoformat(),
-        "refresh": refresh,
-    }
-    if selected_team_id:
-        params["team_id"] = selected_team_id
-
-    data, error = call_api("/api/v1/fixtures", params)
+    data, error = get_fixtures(period[0], period[1], selected_team_id, refresh)
 
     if error:
         st.error(error)
@@ -136,28 +101,7 @@ def show_fixtures():
         st.subheader(day["date"])
 
         for match in day["matches"]:
-            home = match["home_team"]
-            away = match["away_team"]
-
-            if match["home_score"] is not None:
-                score = f"{match['home_score']} : {match['away_score']}"
-            else:
-                score = "vs"
-
-            with st.container(border=True):
-                c_time, c_home_logo, c_home, c_score, c_away, c_away_logo, c_status = st.columns(
-                    [1, 0.5, 2, 1.2, 2, 0.5, 1]
-                )
-
-                c_time.write(match["time"])
-                if home["image"]:
-                    c_home_logo.image(home["image"], width=28)
-                c_home.markdown(f"**{home['name'] or '-'}**")
-                c_score.markdown(f"### {score}")
-                c_away.markdown(f"**{away['name'] or '-'}**")
-                if away["image"]:
-                    c_away_logo.image(away["image"], width=28)
-                c_status.write(match["status_label"])
+            show_match_card(match)
 
 
 # ----------------------------------------------------------------------
@@ -174,6 +118,18 @@ def show_standings():
         st.error(error)
         return
 
+    # [수정] 왼쪽: 순위표 / 오른쪽: 골·어시스트 TOP 5
+    table_col, side_col = st.columns([2.4, 1], gap="large")
+
+    with side_col:
+        show_top_players()
+
+    with table_col:
+        show_standing_rows(data)
+
+
+def show_standing_rows(data):
+    """순위표 (기존 코드 그대로)"""
     for row in data['rows']:
         team = row['team']
 
@@ -224,15 +180,73 @@ def show_standings():
                     st.switch_page('pages/team.py')
 
 
-    st.caption(f"업데이트: {data['updated_at'][:16].replace('T', ' ')}")
+# ----------------------------------------------------------------------
+# [수정] 골 / 어시스트 TOP 5 (오른쪽 좁은 칸)
+#   st.columns 는 한 단계까지만 중첩 가능 → 선수 줄은 columns 대신 HTML 로 표시
+# ----------------------------------------------------------------------
+TOP_PLAYERS_CSS = """
+<style>
+.tp-head  { text-align: center; font-weight: 600; margin-bottom: 6px; }
+.tp-row   { display: flex; align-items: center; gap: 6px; padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.85rem; }
+.tp-row:last-child { border-bottom: none; }
+.tp-rank  { width: 16px; color: #9aa0a6; }
+.tp-name  { flex: 1; min-width: 0; line-height: 1.2; }
+.tp-name b, .tp-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-name small { color: #9aa0a6; }
+.tp-stat  { font-weight: 700; }
+.tp-mine  { color: #FFC800; }
+</style>
+"""
+
+
+def player_rows_html(players, key):
+    """선수 목록 → HTML (순위 | 이름 / 팀 | 기록)"""
+    if not players:
+        return "<div class='tp-row'>기록이 없습니다</div>"
+
+    rows = []
+    for player in players:
+        is_selected = selected_team_id and player["team"]["team_id"] == selected_team_id
+        name = html.escape(player["name"] or "-")
+        team = html.escape(player["team"]["name"] or "-")
+
+        rows.append(
+            f"<div class='tp-row'>"
+            f"<span class='tp-rank'>{player['rank']}</span>"
+            f"<span class='tp-name'><b class='{'tp-mine' if is_selected else ''}'>{name}</b><small>{team}</small></span>"
+            f"<span class='tp-stat'>{player[key]}</span>"
+            f"</div>"
+        )
+    return "".join(rows)
+
+
+def show_top_players():
+    data, error = get_top_players(5, refresh)
+
+    st.markdown(TOP_PLAYERS_CSS, unsafe_allow_html=True)
+
+    with st.container(border=True):
+        st.markdown("**골/어시스트 TOP 5**")
+
+        if error:
+            st.caption(error)
+            return
+
+        goal_col, assist_col = st.columns(2)
+
+        with goal_col:
+            st.markdown("<div class='tp-head'>골</div>" + player_rows_html(data["goals"], "goals"),
+                        unsafe_allow_html=True)
+
+        with assist_col:
+            st.markdown("<div class='tp-head'>어시스트</div>" + player_rows_html(data["assists"], "assists"),
+                        unsafe_allow_html=True)
+
+        st.caption("선택한 팀 선수는 노란색 · 어시스트는 득점 상위 100명 기준")
 
 
 # ----------------------------------------------------------------------
-st.set_page_config(
-    page_title="League & Rank",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
 if view == "일정":
     show_fixtures()
 else:

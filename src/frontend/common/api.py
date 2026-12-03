@@ -60,6 +60,11 @@ def get_standings(my_team_id=None, refresh=False):
     return call_api("/api/v1/standings", params)
 
 
+def get_top_players(limit=5, refresh=False):
+    """[추가] 득점 / 도움 TOP N (/api/v1/top_players)"""
+    return call_api("/api/v1/top_players", {"limit": limit, "refresh": refresh})
+
+
 def all_matches(fixtures):
     """일정 응답(날짜별 묶음) → 경기 리스트 (시간순)"""
     return [match for day in fixtures["days"] for match in day["matches"]]

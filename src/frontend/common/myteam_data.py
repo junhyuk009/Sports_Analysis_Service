@@ -1,6 +1,7 @@
 import streamlit as st
 import psycopg
 import requests
+from common.api import API_BASE_URL
 
 from pathlib import Path
 from datetime import date, datetime, timedelta
@@ -64,7 +65,7 @@ def get_team_info(team_id):
 
     try:
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/team",
+            f"{API_BASE_URL}/api/v1/team",
             timeout=15
         )
 
@@ -89,7 +90,7 @@ def get_team_standing(team_id):
 
     try:
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/standings",
+            f"{API_BASE_URL}/api/v1/standings",
             params={"my_team_id": team_id},
             timeout=15
         )
@@ -117,7 +118,7 @@ def get_recent_five_results(team_id):
         today = date.today()
 
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/fixtures",
+            f"{API_BASE_URL}/api/v1/fixtures",
             params={
                 "date_from": (today - timedelta(days=62)).isoformat(),
                 "date_to": today.isoformat(),
@@ -218,7 +219,7 @@ def get_live_matches():
 
     try:
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/live_match_info",
+            f"{API_BASE_URL}/api/v1/live_match_info",
             timeout=15
         )
 
@@ -236,7 +237,7 @@ def get_league_standings(my_team_id):
 
     try:
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/standings",
+            f"{API_BASE_URL}/api/v1/standings",
             params={"my_team_id": my_team_id},
             timeout=15
         )
@@ -266,7 +267,7 @@ def get_upcoming_fixtures(team_id):
         today = date.today()
 
         response = requests.get(
-            "http://127.0.0.1:8000/api/v1/fixtures",
+            f"{API_BASE_URL}/api/v1/fixtures",
             params={
                 "date_from": today.isoformat(),
                 "date_to": (today + timedelta(days=30)).isoformat(),
