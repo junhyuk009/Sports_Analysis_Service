@@ -256,6 +256,14 @@ def save_matches(matches):
 
     return len(matches)
 
+def select_players_for_ranking():
+    """
+    [추가] 득점/도움 순위용 선수 정보 (get_players_for_ranking.sql)
+    return: [{"api_player_id", "api_player_name", "player_en", "player_ko", "team", "team_id", "team_ko", "position", "image_url"}, ...]
+    """
+    with psycopg.connect(_get_database_url(), row_factory=dict_row) as conn:
+        return conn.execute(_read_sql("get_players_for_ranking.sql")).fetchall()
+
 
 if __name__ == "__main__":
     initialize_db()

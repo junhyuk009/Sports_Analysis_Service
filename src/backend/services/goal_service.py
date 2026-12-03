@@ -478,9 +478,10 @@ async def fixture_sub(match_id: str, kind: str) -> list:
     data = result.get('data') or []
     return data if isinstance(data, list) else []
 
-
-
-
-
-
+# EPL 득점 순위 (골·도움 같이 옴) - 도움 순위도 이 데이터로 계산
+# limit: 최대 100 (도움 순위를 위해 넉넉하게 받음)
+async def league_top_scorers(limit: int = 100) -> list:
+    epl_id = await get_epl_id()
+    result = await goal_call('GET', f'/leagues/{epl_id}/top-scorers', params={'limit': limit})
+    return result.get('data', []) or []
 
