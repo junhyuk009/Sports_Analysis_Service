@@ -233,11 +233,21 @@ def show_top_players():
             st.caption(error)
             return
 
-        goal_col, assist_col = st.columns(2)
+        goal_col, mid,assist_col = st.columns([10, 0.1, 10])
 
         with goal_col:
             st.markdown("<div class='tp-head'>골</div>" + player_rows_html(data["goals"], "goals"),
                         unsafe_allow_html=True)
+
+        with mid:
+            st.html(
+                '''
+                <div style=
+                "border-left: 1px solid rgba(255, 255, 255, 0.3); 
+                height: 250px; margin: auto;">
+                </div>
+                '''
+            )
 
         with assist_col:
             st.markdown("<div class='tp-head'>어시스트</div>" + player_rows_html(data["assists"], "assists"),
