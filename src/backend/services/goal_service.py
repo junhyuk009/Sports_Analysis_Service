@@ -485,3 +485,8 @@ async def league_top_scorers(limit: int = 100) -> list:
     result = await goal_call('GET', f'/leagues/{epl_id}/top-scorers', params={'limit': limit})
     return result.get('data', []) or []
 
+# [추가] 경기 라인업 (선발/후보) - {'home': {'startingLineups': [...], ...}, 'away': {...}}
+async def fixture_lineups(match_id: str) -> dict:
+    result = await goal_call('GET', f'/fixtures/{match_id}/lineups')
+    data = result.get('data') or {}
+    return data if isinstance(data, dict) else {}
