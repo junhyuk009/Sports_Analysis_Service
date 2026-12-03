@@ -6,9 +6,10 @@ INSERT INTO predictions (
     away_team_name,
     match_datetime,
     season,
-    predicted_result
+    predicted_result,
+    points_earned
 )
 
 VALUES (
-    %s, %s, %s, %s, %s, %s, %s, %s
+    %s, %s, %s, %s, %s, %s, %s, %s, %s
 );

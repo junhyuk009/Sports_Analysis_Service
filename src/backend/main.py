@@ -3,6 +3,8 @@
 from contextlib import asynccontextmanager  # [추가]
 
 from fastapi import FastAPI
+import psycopg
+from src.backend.prediction.errors import database_error
 from src.backend.routers.perso_router import perso_router
 from src.backend.routers.goal_router import goal_router
 from src.backend.routers.live_router import live_router          # [추가]
@@ -36,6 +38,7 @@ app.include_router(prediction_router, prefix='/api/v1')
 from prediction_ui_server import app as prediction_ui_app, index as prediction_ui_index, ROOT
 from fastapi.staticfiles import StaticFiles
 app.include_router(prediction_ui_app.router)
+app.add_exception_handler(psycopg.Error, database_error)
 app.get('/prediction', include_in_schema=False)(prediction_ui_index)
 if (ROOT/'prediction-ui/dist').exists():
     app.mount('/prediction-assets', StaticFiles(directory=ROOT/'prediction-ui/dist'), name='prediction-ui-assets')

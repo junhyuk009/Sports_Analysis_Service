@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS predictions (
     -- 예측 정답 여부
     is_correct BOOLEAN,
 
-    -- 획득 포인트
+    -- 미정산이면 투표 시 확정한 예상 점수, 정산 후에는 실제 획득 점수
     points_earned INTEGER NOT NULL DEFAULT 0,
 
     -- 정산 여부

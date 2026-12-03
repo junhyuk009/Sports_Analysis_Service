@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import os
 import pandas as pd
 import psycopg
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,16 +14,21 @@ from src.backend.prediction import goal_api_predict_final as goal
 
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title='AI 승부 예측 화면')
+from src.backend.prediction.errors import database_error
+app.add_exception_handler(psycopg.Error, database_error)
 app.include_router(model_api.router,prefix='/api/model')
+from src.backend.prediction.voting import router as voting_router
+app.include_router(voting_router)
 KO={'Liverpool':'리버풀','Sunderland':'선덜랜드','Chelsea':'첼시','Crystal Palace':'크리스털 팰리스','Man City':'맨시티','Leeds':'리즈','Hull':'헐 시티',"Nott'm Forest":'노팅엄','Arsenal':'아스널','Man United':'맨유','Tottenham':'토트넘','Everton':'에버턴','Fulham':'풀럼','Brighton':'브라이턴','Newcastle':'뉴캐슬','Aston Villa':'애스턴 빌라','Bournemouth':'본머스','Brentford':'브렌트퍼드','Wolves':'울버햄프턴','West Ham':'웨스트햄','Coventry':'코번트리'}
 
 def db_data():
-    url=os.getenv('DATABASE_URL')
-    if not url:return [],[],{}
-    with psycopg.connect(url,connect_timeout=8,sslmode='require') as conn:
+    from src.backend.database.db import _get_database_url
+    try:url=_get_database_url()
+    except ValueError:return [],[],{}
+    with psycopg.connect(url,connect_timeout=8) as conn:
         rows=conn.execute('SELECT m.match_id,m.match_datetime,m.status,h.team_name_en,a.team_name_en FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_datetime>=CURRENT_TIMESTAMP ORDER BY m.match_datetime LIMIT 200').fetchall()
         ranking=conn.execute('SELECT u.nickname,SUM(p.amount) FROM point_history p JOIN users u ON u.user_id=p.user_id GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7').fetchall()
-        badges={goal.canonical_team(n):image for n,image in conn.execute('SELECT team_name_en,image FROM teams') if image}
+        badges={goal.canonical_team(n):{'image':image,'teamId':tid} for tid,n,image in conn.execute('SELECT team_id,team_name_en,image FROM teams')}
     fixtures=[]
     for mid,dt,status,home,away in rows:
         local=dt.astimezone(ZoneInfo('Asia/Seoul'))
@@ -36,15 +42,28 @@ def ui_data():
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False
+    positions={};records={}
+    key=(os.getenv('GOAL_API_KEY') or os.getenv('AI_API_KEY') or '').strip()
+    if key:
+        try:
+            response=goal._get_page('/standings/'+goal.EPL_ID,key,0)
+            positions={goal.canonical_team(r.get('teamName','')):r.get('overallLeaguePosition') for r in response['data']}
+            records={goal.canonical_team(r.get('teamName','')):{'won':r.get('overallLeagueW'),'drawn':r.get('overallLeagueD'),'lost':r.get('overallLeagueL')} for r in response['data']}
+        except (requests.RequestException,ValueError):
+            pass
+    team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
+    from src.backend.prediction.recent_form import recent_form
+    recent={};recent_error=''
+    if key:
+        try:recent=recent_form(key,set(positions) or set(badges) or set(names))
+        except (requests.RequestException,ValueError,KeyError,TypeError):
+            recent_error='최신 EPL 경기 기록을 불러오지 못했습니다. 잠시 후 새로고침해주세요.'
+    else:recent_error='최신 경기 기록 조회를 위해 Goal API 키가 필요합니다.'
     teams=[]
     for name in names:
-        rows=history[(history.home_team==name)|(history.away_team==name)].tail(5)
-        gf=[];ga=[];form=[]
-        for r in rows.itertuples():
-            a,z=(r.home_goals,r.away_goals) if r.home_team==name else (r.away_goals,r.home_goals)
-            gf.append(a);ga.append(z);form.append('승' if a>z else '무' if a==z else '패')
-        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,''),'rank':'학습 이력 기준','form':' '.join(form),'goals':f'{sum(gf)/len(gf):.2f}' if gf else '—','conceded':f'{sum(ga)/len(ga):.2f}' if ga else '—'})
-    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok}
+        stats=recent.get(name,{'form':'—','goals':'—','conceded':'—','recentMatchCount':0,'recentMatches':[]})
+        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),'record':records.get(name),**stats})
+    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok,'recentFormError':recent_error}
 
 @app.post('/api/ui/refresh')
 def refresh():
@@ -53,6 +72,15 @@ def refresh():
     today=datetime.now(ZoneInfo('Asia/Seoul')).date()
     try:rows=fixture_window(api_key(),today.isoformat(),int(time.time()//600))
     except Exception:raise HTTPException(502,'일정을 불러오지 못했습니다. Goal API 설정을 확인해주세요.')
+    # 목록에 표시한 실제 경기 ID를 투표 저장 시에도 DB에서 검증할 수 있게 보관합니다.
+    if os.getenv('DATABASE_URL'):
+        from src.backend.database.db import _get_database_url
+        with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
+            for r in rows:
+                conn.execute('''INSERT INTO matches(match_id,league_id,home_team_id,away_team_id,match_datetime,status)
+                    VALUES(%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(match_id) DO UPDATE SET match_datetime=EXCLUDED.match_datetime,status=EXCLUDED.status''',
+                    (r['match_external_id'],r['league_external_id'],r['home_team_id'],r['away_team_id'],r['match_datetime'],r['status']))
     return {'fixtures':[{'id':r['match_external_id'],'date':r['display_date'],'time':r['display_datetime'].split()[-1],'homeName':r['home_team_name'],'awayName':r['away_team_name'],'venue':'','win':0,'draw':0} for r in rows if not r['is_closed']]}
 
 @app.get('/')

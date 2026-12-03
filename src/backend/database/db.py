@@ -254,6 +254,9 @@ def save_matches(matches):
                 ]
             )
 
+        from src.backend.prediction.settlement import settle_finished
+        settle_finished(conn)
+
     return len(matches)
 
 def select_players_for_ranking():

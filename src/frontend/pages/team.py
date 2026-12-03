@@ -27,7 +27,9 @@ def api_get(path: str, params=None):
     response.raise_for_status()
     return response.json()
 
-team_id = st.session_state.get('selected_team_id')
+team_id = st.query_params.get('team_id') or st.session_state.get('selected_team_id')
+if team_id:
+    st.session_state.selected_team_id = team_id
 
 if not team_id:
     st.warning('팀을 먼저 선택해주세요')
