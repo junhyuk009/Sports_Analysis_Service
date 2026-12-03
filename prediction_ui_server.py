@@ -22,9 +22,10 @@ app.include_router(voting_router)
 KO={'Liverpool':'리버풀','Sunderland':'선덜랜드','Chelsea':'첼시','Crystal Palace':'크리스털 팰리스','Man City':'맨시티','Leeds':'리즈','Hull':'헐 시티',"Nott'm Forest":'노팅엄','Arsenal':'아스널','Man United':'맨유','Tottenham':'토트넘','Everton':'에버턴','Fulham':'풀럼','Brighton':'브라이턴','Newcastle':'뉴캐슬','Aston Villa':'애스턴 빌라','Bournemouth':'본머스','Brentford':'브렌트퍼드','Wolves':'울버햄프턴','West Ham':'웨스트햄','Coventry':'코번트리'}
 
 def db_data():
-    url=os.getenv('DATABASE_URL')
-    if not url:return [],[],{}
-    with psycopg.connect(url,connect_timeout=8,sslmode='require') as conn:
+    from src.backend.database.db import _get_database_url
+    try:url=_get_database_url()
+    except ValueError:return [],[],{}
+    with psycopg.connect(url,connect_timeout=8) as conn:
         rows=conn.execute('SELECT m.match_id,m.match_datetime,m.status,h.team_name_en,a.team_name_en FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_datetime>=CURRENT_TIMESTAMP ORDER BY m.match_datetime LIMIT 200').fetchall()
         ranking=conn.execute('SELECT u.nickname,SUM(p.amount) FROM point_history p JOIN users u ON u.user_id=p.user_id GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7').fetchall()
         badges={goal.canonical_team(n):{'image':image,'teamId':tid} for tid,n,image in conn.execute('SELECT team_id,team_name_en,image FROM teams')}
@@ -69,7 +70,8 @@ def refresh():
     except Exception:raise HTTPException(502,'일정을 불러오지 못했습니다. Goal API 설정을 확인해주세요.')
     # 목록에 표시한 실제 경기 ID를 투표 저장 시에도 DB에서 검증할 수 있게 보관합니다.
     if os.getenv('DATABASE_URL'):
-        with psycopg.connect(os.environ['DATABASE_URL'],connect_timeout=10,sslmode='require') as conn:
+        from src.backend.database.db import _get_database_url
+        with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
             for r in rows:
                 conn.execute('''INSERT INTO matches(match_id,league_id,home_team_id,away_team_id,match_datetime,status)
                     VALUES(%s,%s,%s,%s,%s,%s)

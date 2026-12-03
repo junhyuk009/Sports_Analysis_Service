@@ -47,9 +47,11 @@ def identify(authorization):
         raise HTTPException(401,'로그인 후 투표해주세요. 로그인 상태가 만료되었다면 페이지를 새로고침해주세요.')
 
 def connect():
-    url=os.getenv('DATABASE_URL')
-    if not url:raise HTTPException(503,'DB 연결 설정이 필요합니다.')
-    return psycopg.connect(url,connect_timeout=10,sslmode='require')
+    from src.backend.database.db import _get_database_url
+    try:url=_get_database_url()
+    except ValueError:raise HTTPException(503,'DB 연결 설정이 필요합니다.')
+    # Preserve DATABASE_URL SSL options, just like the existing team DB code.
+    return psycopg.connect(url,connect_timeout=10)
 
 class Vote(BaseModel):
     match_id:str
