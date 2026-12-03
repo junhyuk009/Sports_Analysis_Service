@@ -2,13 +2,13 @@
 
 import os
 from datetime import date, timedelta
-
 import streamlit as st
 import requests
 import psycopg
 from pathlib import Path
 from common.header import show_header
 from common.style import hide_sidebar
+from src.frontend.pages.highlight_dubbing import show_highlight_dubbing
 
 PAGE_SIZE = 10
 
@@ -23,8 +23,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed"
 )
-
-
 
 @st.cache_data(ttl=300)
 def api_get(path: str, params=None):
@@ -117,7 +115,7 @@ with st.container(border=True):
 
 left, right = st.columns([2, 1], gap='large')
 with left:
-    tab_players, tab_results, tab_stats = st.tabs(['선수단', '경기 결과', '팀 기록'])
+    tab_players, tab_results, tab_stats = st.tabs(['선수단', '하이라이트 더빙', '팀 기록'])
 
     with tab_players:
         search_col, filter_col = st.columns([3, 1])
@@ -172,30 +170,14 @@ with left:
                     st.session_state.selected_player_id = player["id"]
                     st.switch_page("pages/player.py")
 
-
-
-
-
-
         st.caption(f"전체 {total_players}명 | {page} / {total_pages} 페이지")
 
     with tab_results:
-        st.subheader('최근 경기 결과')
-        if not finished:
-            st.info('조회 기간에 종료된 경기가 없습니다')
-        else:
-            for match in finished[:10]:
-                home = match.get("home_team") or {}
-                away = match.get("away_team") or {}
-                with st.container(border=True):
-                    st.caption(f"{match.get('date', '-')} · 경기 종료")
-                    col1, col2, col3 = st.columns([2, 1, 2])
-                    with col1:
-                        st.markdown(f"**{home.get('name') or '-'}**")
-                    with col2:
-                        st.markdown(f"### {match.get('home_score')} : {match.get('away_score')}")
-                    with col3:
-                        st.markdown(f"**{away.get('name') or '-'}**")
+        st.subheader('하이라이트 더빙')
+        show_highlight_dubbing(
+            team_name=team_name_en,
+            team_id=team_id
+        )
 
     with tab_stats:
         st.subheader("시즌 팀 기록")
