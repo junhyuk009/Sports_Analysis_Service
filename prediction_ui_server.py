@@ -37,20 +37,21 @@ def db_data():
     return fixtures,[[n,f'{int(p):,}'] for n,p in ranking],badges
 
 @app.get('/api/ui/data')
-def ui_data():
+async def ui_data():
     bundle.cache_clear();b=bundle();history=b['history'];names=sorted(set(history.home_team)|set(history.away_team))
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False
     positions={};records={}
-    key=(os.getenv('GOAL_API_KEY') or os.getenv('AI_API_KEY') or '').strip()
-    if key:
-        try:
-            response=goal._get_page('/standings/'+goal.EPL_ID,key,0)
-            positions={goal.canonical_team(r.get('teamName','')):r.get('overallLeaguePosition') for r in response['data']}
-            records={goal.canonical_team(r.get('teamName','')):{'won':r.get('overallLeagueW'),'drawn':r.get('overallLeagueD'),'lost':r.get('overallLeagueL')} for r in response['data']}
-        except (requests.RequestException,ValueError):
-            pass
+    from src.backend.logic.league_logic import get_standings
+    try:
+        response=await get_standings(refresh=False)
+        for row in response['rows']:
+            name=goal.canonical_team(row['team']['team_name_en'] or '')
+            positions[name]=row['position']
+            records[name]={'won':row['won'],'drawn':row['draw'],'lost':row['lost']}
+    except (HTTPException,psycopg.Error):
+        pass
     team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
     teams=[]
     for name in names:
