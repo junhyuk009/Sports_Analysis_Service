@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS predictions (
 
     -- 획득 포인트
     points_earned INTEGER NOT NULL DEFAULT 0,
+    expected_points INTEGER CHECK (expected_points IS NULL OR expected_points > 0),
 
     -- 정산 여부
     is_settled BOOLEAN NOT NULL DEFAULT FALSE,

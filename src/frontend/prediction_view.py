@@ -7,6 +7,11 @@ import streamlit as st
 def render_prediction():
     backend=os.getenv('API_BASE_URL','http://127.0.0.1:8000').rstrip('/')
     url=os.getenv('PREDICTION_UI_URL') or backend+'/prediction'
+    user=st.session_state.get('login_user')
+    if user and not st.session_state.get('guest'):
+        from src.backend.prediction.voting import issue_ticket
+        from urllib.parse import quote
+        url=url.split('#')[0]+'#vote_token='+quote(issue_ticket(user['user_id']))
     # iframe은 부모 화면을 직접 이동할 수 없으므로 검증된 메시지를 부모가 처리합니다.
     st.html('''<script>
     (() => {

@@ -22,6 +22,10 @@ from src.backend.prediction.api import app as model
 from prediction_ui_server import ui_data,refresh
 
 gateway=FastAPI()
+from src.backend.prediction.voting import saved_votes,vote,save_batch
+gateway.get('/ui/votes')(saved_votes)
+gateway.post('/ui/votes')(vote)
+gateway.post('/ui/votes/batch')(save_batch)
 gateway.get('/ui/data')(ui_data)
 gateway.post('/ui/refresh')(refresh)
 gateway.mount('/model',model)

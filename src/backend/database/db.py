@@ -46,6 +46,7 @@ def initialize_db():
     execute_sql("create_teams.sql")
     execute_sql("create_players.sql")
     execute_sql("create_predictions.sql")
+    execute_sql("add_prediction_expected_points.sql")
     execute_sql("create_point_history.sql")
     execute_sql("create_matches.sql")
     execute_sql("create_dubbing.sql")

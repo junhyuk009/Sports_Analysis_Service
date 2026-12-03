@@ -15,6 +15,8 @@ from src.backend.prediction import goal_api_predict_final as goal
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title='AI 승부 예측 화면')
 app.include_router(model_api.router,prefix='/api/model')
+from src.backend.prediction.voting import router as voting_router
+app.include_router(voting_router)
 KO={'Liverpool':'리버풀','Sunderland':'선덜랜드','Chelsea':'첼시','Crystal Palace':'크리스털 팰리스','Man City':'맨시티','Leeds':'리즈','Hull':'헐 시티',"Nott'm Forest":'노팅엄','Arsenal':'아스널','Man United':'맨유','Tottenham':'토트넘','Everton':'에버턴','Fulham':'풀럼','Brighton':'브라이턴','Newcastle':'뉴캐슬','Aston Villa':'애스턴 빌라','Bournemouth':'본머스','Brentford':'브렌트퍼드','Wolves':'울버햄프턴','West Ham':'웨스트햄','Coventry':'코번트리'}
 
 def db_data():
@@ -63,6 +65,14 @@ def refresh():
     today=datetime.now(ZoneInfo('Asia/Seoul')).date()
     try:rows=fixture_window(api_key(),today.isoformat(),int(time.time()//600))
     except Exception:raise HTTPException(502,'일정을 불러오지 못했습니다. Goal API 설정을 확인해주세요.')
+    # 목록에 표시한 실제 경기 ID를 투표 저장 시에도 DB에서 검증할 수 있게 보관합니다.
+    if os.getenv('DATABASE_URL'):
+        with psycopg.connect(os.environ['DATABASE_URL'],connect_timeout=10,sslmode='require') as conn:
+            for r in rows:
+                conn.execute('''INSERT INTO matches(match_id,league_id,home_team_id,away_team_id,match_datetime,status)
+                    VALUES(%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(match_id) DO UPDATE SET match_datetime=EXCLUDED.match_datetime,status=EXCLUDED.status''',
+                    (r['match_external_id'],r['league_external_id'],r['home_team_id'],r['away_team_id'],r['match_datetime'],r['status']))
     return {'fixtures':[{'id':r['match_external_id'],'date':r['display_date'],'time':r['display_datetime'].split()[-1],'homeName':r['home_team_name'],'awayName':r['away_team_name'],'venue':'','win':0,'draw':0} for r in rows if not r['is_closed']]}
 
 @app.get('/')

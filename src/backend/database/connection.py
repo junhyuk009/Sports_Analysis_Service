@@ -25,7 +25,7 @@ async def init_db():
     filenames = [
         'create_users.sql', 'create_teams.sql', 'create_players.sql',
         'create_matches.sql', 'create_dubbing.sql',
-        'create_predictions.sql', 'create_point_history.sql',
+        'create_predictions.sql', 'add_prediction_expected_points.sql', 'create_point_history.sql',
         'create_search_history.sql', 'create_indexes.sql'
     ]
     async with db_connection() as conn:
