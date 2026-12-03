@@ -29,7 +29,7 @@ async def sync_fixtures_job():
     """어제 ~ 7일 뒤 일정을 DB 에 저장 (킥오프 시간이 바뀐 경기도 반영)"""
     today = datetime.now(league_logic.KST).date()
     try:
-        await league_logic.sync_fixtures(today - timedelta(days=1), today + timedelta(days=7), force=True)
+        await league_logic.sync_fixtures(today - timedelta(days=1), today + timedelta(days=50), force=True)
     except Exception as error:
         print(f'[일정 동기화] 오류: {getattr(error, "detail", error)}')
 

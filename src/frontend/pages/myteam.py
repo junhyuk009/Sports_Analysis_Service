@@ -298,7 +298,7 @@ def show_team_standing(team_id):
 
                 points = recent_results["points"]
 
-                if points >= 12:
+                if points >= 10:
                     st.success("훌륭한 경기력입니다!")
                 elif points >= 6:
                     st.info("준수한 성적입니다.")
