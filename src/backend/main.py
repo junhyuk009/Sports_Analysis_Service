@@ -32,6 +32,14 @@ from src.backend.prediction.team_contract import router as prediction_router
 app.include_router(prediction_model_api.router, prefix='/api/v1/model', tags=['예측 모델'])
 app.include_router(prediction_router, prefix='/api/v1')
 
+# 로컬에서도 8000번 백엔드 하나로 React 예측 화면을 제공합니다.
+from prediction_ui_server import app as prediction_ui_app, index as prediction_ui_index, ROOT
+from fastapi.staticfiles import StaticFiles
+app.include_router(prediction_ui_app.router)
+app.get('/prediction', include_in_schema=False)(prediction_ui_index)
+if (ROOT/'prediction-ui/dist').exists():
+    app.mount('/prediction-assets', StaticFiles(directory=ROOT/'prediction-ui/dist'), name='prediction-ui-assets')
+
 
 
 

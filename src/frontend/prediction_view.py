@@ -4,6 +4,7 @@ import streamlit as st
 
 
 def render_prediction():
-    url=os.getenv('PREDICTION_UI_URL','http://127.0.0.1:8065')
+    backend=os.getenv('API_BASE_URL','http://127.0.0.1:8000').rstrip('/')
+    url=os.getenv('PREDICTION_UI_URL') or backend+'/prediction'
     st.iframe(url,height=1250)
     st.link_button('승부 예측 화면 크게 열기',url)
