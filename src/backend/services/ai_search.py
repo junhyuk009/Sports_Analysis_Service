@@ -34,7 +34,7 @@ client = OpenAI(api_key=OPENAI_API_KEY, timeout=40.0) if OPENAI_API_KEY else Non
 GOAL_API_KEY = (os.getenv("GOAL_API_KEY") or os.getenv("AI_API_KEY") or "").strip()
 GOAL_BASE_URL = os.getenv("GOAL_API_URL", "https://api.goal-api.com/v1")
 GOAL_HEADERS = {"Authorization": f"Bearer {GOAL_API_KEY}"}
-REQUEST_TIMEOUT = 10
+REQUEST_TIMEOUT = 20
 
 EPL_ONLY_GUIDE = (
     "저는 2026-2027 프리미어리그(EPL) 데이터 전용 AI입니다. "
@@ -94,19 +94,24 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
-# Goal API 공통 GET 래퍼 (타임아웃 및 네트워크 예외 방어)
+# Goal API 공통 GET 래퍼 (20초 타임아웃 + 일시 지연/오류 시 1회 자동 재시도)
 def _goal_get(path: str, params: Optional[Dict[str, Any]] = None, default: Any = None) -> Any:
-    try:
-        res = requests.get(
-            f"{GOAL_BASE_URL}{path}",
-            headers=GOAL_HEADERS,
-            params=params,
-            timeout=REQUEST_TIMEOUT,
-        )
-        if res.status_code == 200:
-            return res.json().get("data", default)
-    except requests.RequestException:
-        pass
+    for attempt in range(2):
+        try:
+            res = requests.get(
+                f"{GOAL_BASE_URL}{path}",
+                headers=GOAL_HEADERS,
+                params=params,
+                timeout=REQUEST_TIMEOUT,
+            )
+            if res.status_code == 200:
+                return res.json().get("data", default)
+            if res.status_code not in (429, 500, 502, 503, 504):
+                break
+        except requests.RequestException:
+            pass
+        if attempt == 0:
+            time.sleep(0.5)
     return default
 
 
@@ -760,12 +765,32 @@ def fetch_pl_schedule(
                     "tournament": "Premier League",
                 })
 
-        for f in _goal_get(f"/teams/{tid}/fixtures", params={"limit": 100}, default=[]):
-            if f.get("leagueId") != pl_id:
-                continue
-            item = _format_fixture(f, search_from, search_to, official_team, t2_api)
-            if item:
-                matches.append(item)
+        team_fixtures = _goal_get(f"/teams/{tid}/fixtures", params={"limit": 100}, default=[])
+        if team_fixtures:
+            for f in team_fixtures:
+                if f.get("leagueId") != pl_id:
+                    continue
+                item = _format_fixture(f, search_from, search_to, official_team, t2_api)
+                if item:
+                    matches.append(item)
+        else:
+            # 팀 일정 엔드포인트 일시 실패 시 리그 전체 일정에서 해당 팀 경기 보조 조회
+            try:
+                fb_from = (datetime.strptime(search_from, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+                fb_to = (datetime.strptime(search_to, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+            except ValueError:
+                fb_from, fb_to = today_kst, (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")
+            for f in _goal_get(
+                "/fixtures",
+                params={"leagueId": pl_id, "from": fb_from, "to": fb_to, "status": "SCHEDULED", "limit": 100},
+                default=[],
+            ):
+                home, away = f.get("homeTeamName", ""), f.get("awayTeamName", "")
+                if not (is_same_team(home, official_team) or is_same_team(away, official_team)):
+                    continue
+                item = _format_fixture(f, search_from, search_to, official_team, t2_api)
+                if item:
+                    matches.append(item)
 
         matches.sort(key=lambda x: x.get("date", ""))
         payload: Dict[str, Any] = {
@@ -1267,7 +1292,7 @@ def fetch_match_detail(
     full_time_stats = (raw_stats.get("match") or {}).get("fullTime") or [] if isinstance(raw_stats, dict) else []
     for s in full_time_stats:
         stype = s.get("type")
-        if stype in key_stat_types and stype not in team_stats:
+        if stype in key_stat_types:
             team_stats[stype] = {home: s.get("home"), away: s.get("away")}
 
     return {
