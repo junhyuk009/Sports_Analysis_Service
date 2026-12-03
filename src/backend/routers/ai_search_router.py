@@ -45,22 +45,39 @@ def load_sql(filename: str) -> str:
         return file.read()
 
 
-# DB에 질의응답 기록 저장 (insert_search_history.sql)
+# DB에 질의응답 기록 저장 (insert_search_history.sql + delete_old_search_history.sql 자동 정리)
 def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
     db_url = _get_database_url()
     if not psycopg or not db_url or not user_id:
         return
     try:
-        sql = load_sql("insert_search_history.sql")
+        insert_sql = load_sql("insert_search_history.sql")
+        prune_sql = load_sql("delete_old_search_history.sql")
         with psycopg.connect(db_url) as conn:
-            conn.execute(sql, (user_id, question, answer))
+            conn.execute(insert_sql, (user_id, question, answer))
+            conn.execute(prune_sql, (user_id, user_id))
     except Exception as e:
         # DB 저장 중 오류가 발생해도 사용자 질문 답변에는 영향을 주지 않도록 로깅만 수행
         print(f"[search_history] DB 저장 실패: {e}")
 
 
+# DB에서 회원의 검색 기록 전체 삭제 (delete_search_history.sql)
+def delete_search_history_from_db(user_id: str) -> int:
+    db_url = _get_database_url()
+    if not psycopg or not db_url or not user_id:
+        return 0
+    try:
+        sql = load_sql("delete_search_history.sql")
+        with psycopg.connect(db_url) as conn:
+            res = conn.execute(sql, (user_id,))
+            return res.rowcount or 0
+    except Exception as e:
+        print(f"[search_history] DB 삭제 실패: {e}")
+        return 0
+
+
 # DB에서 최근 질문 기록 조회 (select_search_history.sql 사용, 동일 질문은 최신 1건만 표시)
-def get_search_history_from_db(user_id: str, limit: int = 10) -> list:
+def get_search_history_from_db(user_id: str, limit: int = 9) -> list:
     db_url = _get_database_url()
     if not psycopg or not db_url or not user_id:
         return []
@@ -111,7 +128,14 @@ def ask_ai(request: AISearchRequest):
         )
 
     # 팀 컨텍스트가 선택되어 있으면 질문에 팀 맥락 보강
-    effective_query = f"[{request.team}] {query_text}" if request.team else query_text
+    team_clean = (request.team or "").strip()
+    effective_query = f"[{team_clean}] {query_text}" if team_clean else query_text
+    # 기록 저장용 질문: 질문 안에 선택한 팀명이 이미 없으면 [팀명] 접두어 추가 (타 팀 동일 질문 구분)
+    history_question = (
+        f"[{team_clean}] {query_text}"
+        if team_clean and team_clean not in query_text
+        else query_text
+    )
 
     # AI 검색 엔진 실행
     try:
@@ -128,7 +152,7 @@ def ask_ai(request: AISearchRequest):
 
     # 회원 ID(user_id)가 제공된 경우 DB에 질의응답 내역 저장
     if request.user_id:
-        save_search_history_to_db(request.user_id, query_text, answer_text)
+        save_search_history_to_db(request.user_id, history_question, answer_text)
 
     return AISearchResponse(
         success=True,
@@ -148,7 +172,7 @@ def ask_ai(request: AISearchRequest):
 )
 def get_history(
     user_id: str = Query(..., description="회원 고유 식별자 (UUID)"),
-    limit: int = Query(5, ge=1, le=10, description="가져올 기록 수 (기본 5개, 최대 10개)")
+    limit: int = Query(9, ge=1, le=10, description="가져올 기록 수 (기본 9개, 최대 10개)")
 ):
     history_data = get_search_history_from_db(user_id=user_id, limit=limit)
 
@@ -157,3 +181,21 @@ def get_history(
         count=len(history_data),
         history=history_data
     )
+
+
+# 최근 질문 기록 전체 삭제 (DELETE /ai/history)
+@ai_search_router.delete(
+    "/history",
+    status_code=status.HTTP_200_OK,
+    summary="회원별 AI 질문 기록 전체 삭제",
+    description="특정 회원의 질의응답 이력을 모두 삭제합니다."
+)
+def delete_history(
+    user_id: str = Query(..., description="회원 고유 식별자 (UUID)")
+):
+    deleted_count = delete_search_history_from_db(user_id=user_id)
+    return {
+        "success": True,
+        "deleted_count": deleted_count,
+        "message": "질문 기록이 모두 삭제되었습니다."
+    }
