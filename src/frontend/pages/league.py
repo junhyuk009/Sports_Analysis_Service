@@ -2,13 +2,14 @@
 #  - 일정 / 순위 전환 : FastAPI 호출 (Goal API + DB 를 백엔드가 처리)
 #  - 팀 선택 목록     : DB 직접 조회 (myteam.py 와 같은 방식, get_teams.sql)
 import os
+import html
 from datetime import date, timedelta
 import pandas as pd
 import psycopg
 import streamlit as st
 from pathlib import Path
 from common.header import show_header
-from common.api import get_fixtures, get_standings, get_top_players, clear_api_cache, show_match_card
+from common.api import get_fixtures, get_standings, get_top_players, clear_api_cache, show_match_card, call_api
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
 
@@ -107,94 +108,142 @@ def show_fixtures():
 # 순위 화면
 # ----------------------------------------------------------------------
 def show_standings():
-    data, error = get_standings(selected_team_id, refresh)  # 선택한 팀 줄 강조
+    params = {"refresh": refresh}
+    if selected_team_id:
+        params["my_team_id"] = selected_team_id  # 선택한 팀 강조
+
+    data, error = call_api("/api/v1/standings", params)
 
     if error:
         st.error(error)
         return
 
-    df = pd.DataFrame([
-        {
-            "순위": row["position"],
-            "로고": row["team"]["image"],
-            "팀": row["team"]["name"],
-            "경기": row["played"],
-            "승": row["won"],
-            "무": row["draw"],
-            "패": row["lost"],
-            "득점": row["goals_for"],
-            "실점": row["goals_against"],
-            "득실": row["goal_difference"],
-            "승점": row["points"],
-            "_my": row["is_my_team"],
-        }
-        for row in data["rows"]
-    ])
+    # [수정] 왼쪽: 순위표 / 오른쪽: 골·어시스트 TOP 5
+    table_col, side_col = st.columns([2.4, 1], gap="large")
 
-    # 선택한 팀 줄 강조
-    def highlight(row):
-        color = "background-color: rgba(255, 200, 0, 0.25)" if row["_my"] else ""
-        return [color] * len(row)
+    with side_col:
+        show_top_players()
 
-    st.dataframe(
-        df.style.apply(highlight, axis=1),
-        hide_index=True,
-        use_container_width=True,
-        height=35 * (len(df) + 1) + 3,
-        column_order=["순위", "로고", "팀", "경기", "승", "무", "패", "득점", "실점", "득실", "승점"],
-        column_config={"로고": st.column_config.ImageColumn("", width="small")},
-    )
-    st.caption(f"업데이트: {data['updated_at'][:16].replace('T', ' ')}")
+    with table_col:
+        show_standing_rows(data)
 
-    show_top_players()  # [추가] 득점 / 도움 TOP 5
+
+def show_standing_rows(data):
+    """순위표 (기존 코드 그대로)"""
+    for row in data['rows']:
+        team = row['team']
+
+        is_selected = row['is_my_team']
+        # 선택한 팀 줄 강조
+        if is_selected:
+            st.markdown("""
+                    <style>
+                    .st-key-selected-team-card {
+                        background-color: rgba(255, 200, 0, 0.25);
+                        border: 2px solid #FFC800;
+                        border-radius: 10px;
+                    }
+                    </style>
+                """, unsafe_allow_html=True)
+
+        with st.container(
+                border=True,
+                key="selected-team-card" if is_selected else f"team-{team['team_id']}"):
+            col1, col2, col3, col4, col5 = st.columns(
+                [1, 1, 5, 1.5, 1]
+            )
+            with col1:
+                st.write(f'## &nbsp;{row['position']}')
+
+            with col2:
+                if team['image']:
+                    st.image(team['image'], width=40)
+
+            with col3:
+                st.markdown(f'**{team["name"]}**')
+                st.caption(
+                    f'{row['played']}&nbsp;경기&nbsp;|&nbsp;'
+                    f'{row['won']}&nbsp;승&nbsp;'
+                    f'{row['draw']}&nbsp;무&nbsp;'
+                    f'{row['lost']}&nbsp;패&nbsp;|&nbsp;'
+                    f'{row['goals_for']}&nbsp;득점&nbsp;'
+                    f'{row['goals_against']}&nbsp;실점&nbsp;'
+                    f'{row['goal_difference']}&nbsp;득실&nbsp;'
+                )
+
+            with col4:
+                st.metric('승점', row['points'])
+
+            with col5:
+                if st.button('상세보기', key=f"detail_{team['team_id']}"):
+                    st.session_state.selected_team_id = team['team_id']
+                    st.switch_page('pages/team.py')
 
 
 # ----------------------------------------------------------------------
-# [추가] 득점 / 도움 TOP 5
+# [수정] 골 / 어시스트 TOP 5 (오른쪽 좁은 칸)
+#   st.columns 는 한 단계까지만 중첩 가능 → 선수 줄은 columns 대신 HTML 로 표시
 # ----------------------------------------------------------------------
-def show_player_rows(players, key, unit):
-    """선수 한 줄: 순위 | 사진 | 이름 (팀) | 기록"""
+TOP_PLAYERS_CSS = """
+<style>
+.tp-head  { text-align: center; font-weight: 600; margin-bottom: 6px; }
+.tp-row   { display: flex; align-items: center; gap: 6px; padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.85rem; }
+.tp-row:last-child { border-bottom: none; }
+.tp-rank  { width: 16px; color: #9aa0a6; }
+.tp-name  { flex: 1; min-width: 0; line-height: 1.2; }
+.tp-name b, .tp-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-name small { color: #9aa0a6; }
+.tp-stat  { font-weight: 700; }
+.tp-mine  { color: #FFC800; }
+</style>
+"""
+
+
+def player_rows_html(players, key):
+    """선수 목록 → HTML (순위 | 이름 / 팀 | 기록)"""
     if not players:
-        st.caption("기록이 없습니다.")
-        return
+        return "<div class='tp-row'>기록이 없습니다</div>"
 
+    rows = []
     for player in players:
         is_selected = selected_team_id and player["team"]["team_id"] == selected_team_id
+        name = html.escape(player["name"] or "-")
+        team = html.escape(player["team"]["name"] or "-")
 
-        with st.container(border=True):
-            rank_col, photo_col, name_col, stat_col = st.columns([0.6, 0.9, 4, 1.4])
-
-            rank_col.markdown(f"**{player['rank']}**")
-            if player["image"]:
-                photo_col.image(player["image"], width=40)
-            elif player["team"]["image"]:
-                photo_col.image(player["team"]["image"], width=32)
-
-            name = f"**{player['name']}**" + (" ⭐" if is_selected else "")
-            name_col.markdown(f"{name}  \n{player['team']['name'] or '-'}")
-            stat_col.markdown(f"#### {player[key]}{unit}")
+        rows.append(
+            f"<div class='tp-row'>"
+            f"<span class='tp-rank'>{player['rank']}</span>"
+            f"<span class='tp-name'><b class='{'tp-mine' if is_selected else ''}'>{name}</b><small>{team}</small></span>"
+            f"<span class='tp-stat'>{player[key]}</span>"
+            f"</div>"
+        )
+    return "".join(rows)
 
 
 def show_top_players():
-    st.subheader("득점 · 도움 TOP 5")
-
     data, error = get_top_players(5, refresh)
 
-    if error:
-        st.warning(error)
-        return
+    st.markdown(TOP_PLAYERS_CSS, unsafe_allow_html=True)
 
-    goal_col, assist_col = st.columns(2)
+    with st.container(border=True):
+        st.markdown("**골/어시스트 TOP 5**")
 
-    with goal_col:
-        st.markdown("**⚽ 득점**")
-        show_player_rows(data["goals"], "goals", "골")
+        if error:
+            st.caption(error)
+            return
 
-    with assist_col:
-        st.markdown("**🅰️ 도움**")
-        show_player_rows(data["assists"], "assists", "개")
+        goal_col, assist_col = st.columns(2)
 
-    st.caption(f"{data['note']} · 선택한 팀 선수는 ⭐ 표시")
+        with goal_col:
+            st.markdown("<div class='tp-head'>골</div>" + player_rows_html(data["goals"], "goals"),
+                        unsafe_allow_html=True)
+
+        with assist_col:
+            st.markdown("<div class='tp-head'>어시스트</div>" + player_rows_html(data["assists"], "assists"),
+                        unsafe_allow_html=True)
+
+        st.caption("선택한 팀 선수는 노란색 · 어시스트는 득점 상위 100명 기준")
 
 
 # ----------------------------------------------------------------------
