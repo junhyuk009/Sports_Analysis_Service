@@ -499,3 +499,16 @@ async def fixture_lineups(match_id: str) -> dict:
     result = await goal_call('GET', f'/fixtures/{match_id}/lineups')
     data = result.get('data') or {}
     return data if isinstance(data, dict) else {}
+
+# [추가] 선수 프로필 + 시즌 통계 (matchPlayed, rating, passes, tackles, duels ... 전부 포함)
+async def player_profile(api_player_id: str) -> dict:
+    result = await goal_call('GET', f'/players/{api_player_id}')
+    data = result.get('data') or {}
+    return data if isinstance(data, dict) else {}
+
+
+# [추가] 선수 시즌 통계 (goals / assists / yellowCards / redCards)
+async def player_statistics(api_player_id: str) -> dict:
+    result = await goal_call('GET', f'/players/{api_player_id}/statistics')
+    data = result.get('data') or {}
+    return data if isinstance(data, dict) else {}

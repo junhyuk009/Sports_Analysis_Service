@@ -143,65 +143,67 @@ async def list_players_by_team(team_id: str):
             return await cur.fetchall()
 
 
+# [추가] 선수 1명 상세 조회 (players.id 기준)
+async def get_player_detail(player_id: int):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                sql_text('select_player_detail.sql'),
+                (player_id,)
+            )
+            return await cur.fetchone()
 
 
+# ======================================================================
+# [추가] 경기별 선수 기록 (match_player_stats / match_player_sync)
+# ======================================================================
+
+# 수집 대상 경기 ID 목록 (스케줄러)
+async def list_matches_to_sync_player_stats(lookback_days: int, max_attempts: int, limit: int) -> list[str]:
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                sql_text('select_matches_to_sync_player_stats.sql'),
+                {'lookback_days': lookback_days, 'max_attempts': max_attempts, 'limit': limit}
+            )
+            return [row['match_id'] for row in await cur.fetchall()]
 
 
+# 한 경기의 선수 기록 저장 + 수집 상태 done (한 트랜잭션)
+async def save_match_player_stats(match_id: str, rows: list[dict]):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            if rows:
+                await cur.executemany(sql_text('upsert_match_player_stats.sql'), rows)
+            await cur.execute(sql_text('upsert_match_player_sync.sql'), (match_id, 'done', None))
 
 
+# 수집 상태만 기록 (no_lineups / not_finished / failed)
+async def mark_match_player_sync(match_id: str, status: str, message: str | None = None):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(sql_text('upsert_match_player_sync.sql'), (match_id, status, message))
 
 
+# 팀 최근 종료 경기 + 수집 상태
+async def list_team_recent_matches(team_id: str, limit: int):
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                sql_text('select_team_recent_matches.sql'),
+                {'team_id': team_id, 'limit': limit}
+            )
+            return await cur.fetchall()
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+# 여러 경기의 한 팀 선수 기록
+async def list_match_player_stats(match_ids: list[str], team_id: str):
+    if not match_ids:
+        return []
+    async with db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                sql_text('select_match_player_stats.sql'),
+                {'match_ids': match_ids, 'team_id': team_id}
+            )
+            return await cur.fetchall()
