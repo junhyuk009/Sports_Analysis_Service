@@ -4,8 +4,18 @@
 import streamlit as st
 import requests
 import yt_dlp
+# from common.header import show_header
+# from common.style import hide_sidebar
 
 API_BASE = "http://127.0.0.1:8000"
+
+# show_header() # 상단 바
+# hide_sidebar() # 사이드바 숨김
+
+st.set_page_config(
+    page_title='하이라이트 더빙',
+    layout='wide'
+)
 
 LANGUAGES = {
     "한국어": "ko",
@@ -167,161 +177,338 @@ if "dubbing_video_key" not in st.session_state:
 if "dubbing_target_language" not in st.session_state:
     st.session_state.dubbing_target_language = None
 
-try:
-    teams = get_current_pl_teams()
-except RuntimeError as e:
-    st.error(f'팀 목록 조회 실패: {e}')
-    teams = []
 
+def show_highlight_dubbing(team_name, team_id):
+    st.subheader(f"{team_name} 하이라이트")
 
-selected_team = st.selectbox(
-    '프리미어리그 팀 선택',
-    options=teams,
-    format_func=lambda team: team["name"],
-    index=None,
-    placeholder='영상을 보고싶은 팀을 선택하세요'
-)
+    # 팀별 세션 상태 구분
+    prefix = f"highlight_{team_id}"
 
-if selected_team is None:
-    st.info('하이라이트 영상을 보고싶은 팀을 선택하세요')
-    st.stop()
+    videos_key = f"{prefix}_videos"
+    selected_key = f"{prefix}_selected"
+    selection_key = f"{prefix}_selection"
+    project_key = f"{prefix}_project"
+    progress_key = f"{prefix}_progress"
+    result_key = f"{prefix}_result"
+    existing_key = f"{prefix}_existing"
+    checked_key = f"{prefix}_checked"
 
-selected_team = selected_team['name']
+    # 세션 초기화
+    defaults = {
+        videos_key: [],
+        selected_key: 0,
+        selection_key: None,
+        project_key: None,
+        progress_key: None,
+        result_key: None,
+        existing_key: None,
+        checked_key: False,
+    }
 
-st.subheader(f"{selected_team} 하이라이트")
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
 
-# 선택한 팀이 변경되면 이전 검색 결과 초기화
-if st.session_state.highlight_team != selected_team:
-    st.session_state.highlight_team = selected_team
-    st.session_state.highlight_videos = []
-    st.session_state.dubbing_project_seq = None
-    st.session_state.dubbing_video_key = None
-    st.session_state.dubbing_target_language = None
+    # 화면 좌우 분할
+    left, mid,right = st.columns([7, 0.1, 3], gap="large")
 
+    # =========================================
+    # 왼쪽: 하이라이트 영상 영역
+    # =========================================
+    with left:
+        title_col, search_col = st.columns([4, 1])
 
-# 1. 선택한 팀의 영상 검색
-if st.button("하이라이트 검색"):
-    with st.spinner("하이라이트 검색 중..."):
-        try:
-            videos = search_team_highlights(selected_team)
+        with title_col:
+            st.markdown("**최근 경기 하이라이트**")
 
-            st.session_state.highlight_videos = videos
-            st.session_state.dubbing_project_seq = None
-            st.session_state.dubbing_video_key = None
+        with search_col:
+            search_clicked = st.button(
+                "영상 검색",
+                key=f"{prefix}_search",
+                use_container_width=True
+            )
 
-            if not videos:
-                st.warning("검색된 하이라이트 영상이 없습니다.")
+        # 1. 하이라이트 검색
+        if search_clicked:
+            with st.spinner("하이라이트 검색 중..."):
+                try:
+                    videos = search_team_highlights(
+                        team_name,
+                        count=3
+                    )
 
-        except Exception as e:
-            st.error(f"유튜브 검색 실패: {e}")
+                    st.session_state[videos_key] = videos
+                    st.session_state[selected_key] = 0
+                    st.session_state[selection_key] = None
+                    st.session_state[project_key] = None
+                    st.session_state[progress_key] = None
+                    st.session_state[result_key] = None
+                    st.session_state[existing_key] = None
+                    st.session_state[checked_key] = False
 
-# 2. 검색 결과에서 영상 선택
-videos = st.session_state.highlight_videos
+                    if not videos:
+                        st.warning("검색된 하이라이트 영상이 없습니다.")
 
-if videos:
-    selected_index = st.selectbox(
-        "더빙할 하이라이트 영상 선택",
-        options=range(len(videos)),
-        format_func=lambda i: videos[i]["title"]
-    )
+                except Exception as e:
+                    st.error(f"영상 검색 실패: {e}")
 
-    selected_video = videos[selected_index]
+        videos = st.session_state[videos_key]
 
-    st.video(selected_video["url"])
+        if not videos:
+            st.info("영상 검색 버튼을 눌러주세요.")
+            return
 
-    st.write("영상 제목:", selected_video["title"])
+        # 2. 영상 카드 3개 출력
+        video_cols = st.columns(3, gap="small")
 
-    # 3. 더빙 언어 선택
-    language_name = st.selectbox(
-        "더빙할 언어 선택",
-        options=list(LANGUAGES.keys())
-    )
+        for i, video in enumerate(videos):
+            with video_cols[i % 3]:
+                with st.container(border=True):
 
-    target_language = LANGUAGES[language_name]
+                    # YouTube 썸네일
+                    video_id = video["url"].split("v=")[-1].split("&")[0]
 
-    # 이전에 요청한 프로젝트와 현재 선택 비교
-    current_video_key = selected_video["url"]
+                    st.image(
+                        f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg",
+                        use_container_width=True
+                    )
 
-    if (
-        st.session_state.dubbing_video_key != current_video_key
-        or st.session_state.dubbing_target_language != target_language
-    ):
-        st.session_state.dubbing_project_seq = None
+                    st.caption(video["title"])
 
+                    if st.button(
+                        "선택" if st.session_state[selected_key] != i
+                        else "✓ 선택됨",
+                        key=f"{prefix}_video_{i}",
+                        use_container_width=True
+                    ):
+                        st.session_state[selected_key] = i
 
-    # 4. DB에 이미 더빙된 영상이 있으면 더빙영상 반환
-    existing, error = get_existing_dubbing(
-        selected_video["url"],
-        target_language
-    )
+        # 3. 선택된 영상
+        selected_index = st.session_state[selected_key]
 
-    existing_found = False
+        if selected_index >= len(videos):
+            selected_index = 0
+            st.session_state[selected_key] = 0
 
-    if error:
-        st.error(f"DB 조회 오류: {error}")
-
-    elif existing and existing.get("found"):
-        existing_found = True
-
-        st.success("이미 더빙한 영상입니다.")
+        selected_video = videos[selected_index]
 
         st.divider()
-        st.subheader('더빙 영상')
 
-        st.video(existing["videoUrl"])
+        # 오른쪽에서 확인된 더빙 결과가 있으면
+        # 완료 영상으로 플레이어 전환
+        result_url = st.session_state[result_key]
 
-    else:
-        if st.button("더빙 요청", type="primary"):
-            with st.spinner("더빙 요청 중..."):
-                result, error = request_dubbing(
-                    selected_video["url"],
-                    target_language
-                )
-
-            if error:
-                st.error(error)
-
-            elif result and result.get("projectSeq") is not None:
-                project_seq = result["projectSeq"]
-
-                st.session_state.dubbing_project_seq = project_seq
-                st.session_state.dubbing_video_key = current_video_key
-                st.session_state.dubbing_target_language = target_language
-
-                st.success("더빙 요청 완료!")
-
-            else:
-                st.error("더빙 요청 응답에 projectSeq가 없습니다.")
-
-
-# 5. 더빙 진행 상황 및 결과 조회
-project_seq = st.session_state.dubbing_project_seq
-
-if project_seq is not None and not existing_found:
-    st.divider()
-    st.subheader("더빙 진행 상황")
-
-    progress, error = get_dubbing_progress(project_seq)
-
-    if error:
-        st.error(error)
-    else:
-        show_dubbing_progress(project_seq)
-
-    st.divider()
-    st.subheader('더빙 결과')
-
-    if st.button("더빙 결과 확인"):
-        result, error = get_dubbing_result(project_seq)
-
-        if error:
-            st.error(error)
-
-        elif result and result.get("videoUrl"):
-            st.success("더빙 완료!")
-            st.video(result["videoUrl"])
+        if result_url:
+            st.video(result_url)
+            st.success("더빙 완료 영상 재생 중")
 
         else:
-            st.info(
-                f"현재 상태: {result.get('status', '진행 중') if result else '확인 불가'}"
+            st.video(selected_video["url"])
+
+    with mid:
+        st.html(
+            '''
+            <div style=
+            "border-left: 1px solid rgba(255, 255, 255, 1); 
+            height: 1000px; margin: auto;">
+            </div>
+            '''
+        )
+
+    # =========================================
+    # 오른쪽: 더빙 설정 영역
+    # =========================================
+    with right:
+        st.markdown("**더빙 설정**")
+
+        # 4. 더빙 언어 선택
+        language_name = st.selectbox(
+            "더빙 언어",
+            options=list(LANGUAGES.keys()),
+            key=f"{prefix}_language"
+        )
+
+        target_language = LANGUAGES[language_name]
+
+        current_selection = (
+            selected_video["url"],
+            target_language
+        )
+
+        # 영상 또는 언어 변경 시 상태 초기화
+        if st.session_state[selection_key] != current_selection:
+            st.session_state[selection_key] = current_selection
+            st.session_state[project_key] = None
+            st.session_state[progress_key] = None
+            st.session_state[result_key] = None
+            st.session_state[existing_key] = None
+            st.session_state[checked_key] = False
+
+            # 체크박스 초기화
+            st.session_state[f"{prefix}_dubbing_check"] = False
+
+        # 더빙 요청 확인 체크박스
+        dubbing_checked = st.checkbox(
+            "선택한 영상을 더빙하겠습니다.",
+            key=f"{prefix}_dubbing_check"
+        )
+
+        # 5. DB에서 기존 완료 더빙 조회
+        # 같은 선택에 대해 매번 API를 호출하지 않음
+        if not st.session_state[checked_key]:
+            existing, error = send_request(
+                requests.get,
+                "/api/v1/dubbing/existing",
+                params={
+                    "source_url": selected_video["url"],
+                    "target_language": target_language
+                }
+            )
+
+            if error:
+                st.error(f"DB 조회 실패: {error}")
+            else:
+                st.session_state[checked_key] = True
+                st.session_state[existing_key] = existing
+
+                if existing and existing.get("found"):
+                    st.session_state[result_key] = existing.get("videoUrl")
+                    st.session_state[project_key] = existing.get("projectSeq")
+
+        # 저장된 기존 영상 확인
+        existing = st.session_state[existing_key]
+
+        if existing and existing.get("found"):
+            st.success("이미 더빙한 영상입니다.")
+
+        # 6. 신규 더빙 요청
+        elif st.session_state[checked_key]:
+
+            if st.button(
+                    "더빙하기",
+                    key=f"{prefix}_dubbing",
+                    use_container_width=True,
+                    disabled=(
+                            not dubbing_checked
+                            or st.session_state[project_key] is not None
+                    )
+            ):
+                with st.spinner("더빙 요청 중..."):
+                    result, error = request_dubbing(
+                        selected_video["url"],
+                        target_language
+                    )
+
+                if error:
+                    st.error(f"더빙 요청 실패: {error}")
+
+                elif result and result.get("projectSeq") is not None:
+                    st.session_state[project_key] = result["projectSeq"]
+                    st.session_state[progress_key] = {
+                        "progress": 0,
+                        "progressReason": "Requested",
+                        "hasFailed": False
+                    }
+
+                    st.success("더빙 요청 완료!")
+
+                else:
+                    st.error("projectSeq를 확인할 수 없습니다.")
+
+        # 7. 진행 상황 표시
+        project_seq = st.session_state[project_key]
+
+        if project_seq is not None and not st.session_state[result_key]:
+            st.divider()
+
+            st.markdown("**더빙 진행 상황**")
+
+            # 진행 상황 조회
+            if st.button(
+                    "진행 상황 확인",
+                    key=f"{prefix}_check",
+                    use_container_width=True
+            ):
+                progress, error = get_dubbing_progress(project_seq)
+
+                if error:
+                    st.error(error)
+                else:
+                    st.session_state[progress_key] = progress
+
+            progress = st.session_state[progress_key]
+
+            if progress:
+                percent = max(
+                    0,
+                    min(100, int(progress.get("progress") or 0))
+                )
+
+                status = progress.get(
+                    "progressReason",
+                    "진행 중"
+                )
+
+                st.progress(
+                    percent,
+                    text=f"진행률 {percent}%"
+                )
+
+                # 실패
+                if progress.get("hasFailed"):
+                    failure = (
+                        progress.get("failureReason")
+                        or (progress.get("engineErrorMessage") or {}).get("errorMessage")
+                        or "알 수 없는 오류"
+                    )
+
+                    st.error(f"더빙 실패: {failure}")
+
+                    if st.button(
+                        "다시 요청",
+                        key=f"{prefix}_retry",
+                        use_container_width=True
+                    ):
+                        st.session_state[project_key] = None
+                        st.session_state[progress_key] = None
+                        st.rerun()
+
+                # 완료
+                elif status == "Completed":
+                    st.success("더빙 작업 완료!")
+
+                else:
+                    st.info(f"현재 상태: {status}")
+
+            # 8. 더빙 결과 가져오기
+            if not progress or not progress.get("hasFailed"):
+                if st.button(
+                    "더빙 결과 확인",
+                    key=f"{prefix}_result_check",
+                    use_container_width=True
+                ):
+                    result, error = get_dubbing_result(project_seq)
+
+                    if error:
+                        st.error(error)
+
+                    elif result and result.get("videoUrl"):
+                        st.session_state[result_key] = result["videoUrl"]
+                        st.success("더빙 영상 조회 완료!")
+                        st.rerun()
+
+                    else:
+                        st.info(
+                            f"현재 상태: "
+                            f"{result.get('status', '진행 중') if result else '확인 불가'}"
+                        )
+
+        # 9. 완료된 더빙 영상
+        if st.session_state[result_key]:
+            st.divider()
+
+            st.success("✓ 더빙 영상 준비 완료")
+
+            st.caption(
+                "왼쪽 플레이어에서 더빙 영상을 재생할 수 있습니다."
             )
