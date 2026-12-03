@@ -51,15 +51,18 @@ def ui_data():
         except (requests.RequestException,ValueError):
             pass
     team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
+    from src.backend.prediction.recent_form import recent_form
+    recent={};recent_error=''
+    if key:
+        try:recent=recent_form(key,set(positions) or set(badges) or set(names))
+        except (requests.RequestException,ValueError,KeyError,TypeError):
+            recent_error='최신 EPL 경기 기록을 불러오지 못했습니다. 잠시 후 새로고침해주세요.'
+    else:recent_error='최신 경기 기록 조회를 위해 Goal API 키가 필요합니다.'
     teams=[]
     for name in names:
-        rows=history[(history.home_team==name)|(history.away_team==name)].tail(5)
-        gf=[];ga=[];form=[]
-        for r in rows.itertuples():
-            a,z=(r.home_goals,r.away_goals) if r.home_team==name else (r.away_goals,r.home_goals)
-            gf.append(a);ga.append(z);form.append('승' if a>z else '무' if a==z else '패')
-        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),'form':' '.join(form),'goals':f'{sum(gf)/len(gf):.2f}' if gf else '—','conceded':f'{sum(ga)/len(ga):.2f}' if ga else '—'})
-    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok}
+        stats=recent.get(name,{'form':'—','goals':'—','conceded':'—','recentMatchCount':0,'recentMatches':[]})
+        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),**stats})
+    return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok,'recentFormError':recent_error}
 
 @app.post('/api/ui/refresh')
 def refresh():
