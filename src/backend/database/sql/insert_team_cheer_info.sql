@@ -22,7 +22,7 @@ VALUES
     ('cmr7foowe2kf3rx06u6eu3rhl', 'Arsenal FC', 'Victoria Concordia Crescit', '#EF0107'),
     ('cmr7huvol3t6urx06i4ajp14v', 'Hull City', 'Come On City!', '#F5A623'),
     ('cmr7huvom3t6vrx06c9cpxs1a', 'Ipswich Town', 'Tractor Boys!', '#005A9C'),
-    ('cmr7hvaw63yvarx06ut7n85z0', 'Fulham', 'Come On You Whites!', '#000000'),
+    ('cmr7hvaw63yvarx06ut7n85z0', 'Fulham', 'Come On You Whites!', '#FFFFFF'),
     ('cmr7hvaw93yvcrx06dt8w50gk', 'Brentford', 'Bee Together', '#E30613'),
     ('cmr7hvad43yp8rx06hrv9xvja', 'Crystal Palace', 'Eagles! Eagles!', '#1B458F')
 ON CONFLICT (team_id)
