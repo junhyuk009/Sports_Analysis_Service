@@ -42,12 +42,13 @@ def ui_data():
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False
-    positions={}
+    positions={};records={}
     key=(os.getenv('GOAL_API_KEY') or os.getenv('AI_API_KEY') or '').strip()
     if key:
         try:
             response=goal._get_page('/standings/'+goal.EPL_ID,key,0)
             positions={goal.canonical_team(r.get('teamName','')):r.get('overallLeaguePosition') for r in response['data']}
+            records={goal.canonical_team(r.get('teamName','')):{'won':r.get('overallLeagueW'),'drawn':r.get('overallLeagueD'),'lost':r.get('overallLeagueL')} for r in response['data']}
         except (requests.RequestException,ValueError):
             pass
     team_base=os.getenv('TEAM_UI_URL','/' if os.getenv('RENDER') else 'http://127.0.0.1:8501/').rstrip('/')
@@ -61,7 +62,7 @@ def ui_data():
     teams=[]
     for name in names:
         stats=recent.get(name,{'form':'—','goals':'—','conceded':'—','recentMatchCount':0,'recentMatches':[]})
-        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),**stats})
+        teams.append({'name':KO.get(name,name),'modelName':name,'color':'#204580','short':name[:3].upper(),'image':badges.get(name,{}).get('image',''),'detailsUrl':team_base+'/team?team_id='+str(badges.get(name,{}).get('teamId','')) if badges.get(name,{}).get('teamId') else None,'rank':positions.get(name),'record':records.get(name),**stats})
     return {'teams':teams,'fixtures':fixtures,'ranking':ranking,'historyThrough':str(history.date.max().date()),'dbAvailable':db_ok,'recentFormError':recent_error}
 
 @app.post('/api/ui/refresh')

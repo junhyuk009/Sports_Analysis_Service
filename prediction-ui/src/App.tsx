@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Team={name:string;modelName:string;color:string;short:string;rank:string|number|null;detailsUrl?:string;form:string;goals:string;conceded:string;image?:string}
+type Team={name:string;modelName:string;color:string;short:string;rank:string|number|null;record?:{won:number|string|null;drawn:number|string|null;lost:number|string|null};detailsUrl?:string;form:string;goals:string;conceded:string;image?:string}
 type Fixture={id:string;home:number;away:number;date:string;time:string;win:number;draw:number;venue:string}
 type SavedVote={result:string;points:number;isSettled:boolean}
 type Prediction={percentages:{home_win:number;draw:number;away_win:number};points:{home_win:number|null;draw:number|null;away_win:number|null}}
@@ -25,6 +25,18 @@ function Badge({ team, large = false }: { team: Team; large?: boolean }) {
 function TeamName({team}:{team:Team}){return team.detailsUrl?<a href={team.detailsUrl} onClick={event=>{if(window.parent!==window){event.preventDefault();const teamId=new URL(team.detailsUrl!,window.location.href).searchParams.get("team_id");if(teamId)window.parent.postMessage({type:"prediction:team",teamId},new URL(team.detailsUrl!,window.location.href).origin)}}} className="underline-offset-4 hover:underline" aria-label={`${team.name} 팀 상세 정보`}>{team.name}</a>:<span>{team.name}</span>}
 function CalendarIcon() {
   return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 2v6m10-6v6M3 11h18" /></svg>
+}
+
+function SeasonRecord({team}:{team:Team}) {
+  const record=team.record
+  return <p className="mt-1 text-xs text-[#a7b5bd]"><span className="font-bold text-[#ff6b70]">{team.rank ? `${team.rank}위` : '순위 정보 없음'}</span>{record&&<> · {record.won??'—'}승 {record.drawn??'—'}무 {record.lost??'—'}패</>}</p>
+}
+
+function FormBadges({team}:{team:Team}) {
+  const results=team.form.split(' ').filter(result=>['승','무','패'].includes(result))
+  return <div className="flex flex-wrap items-center justify-center gap-1 py-1" aria-label={`${team.name} 최근 EPL 경기 결과, 오래된 경기부터 최신 순서`}>
+    {results.length ? results.map((result,index)=><span key={index} title={`${index===results.length-1?'최신 경기 · ':''}${result}`} className={`relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-xs font-bold ${result==='승'?'border-[#38e879] bg-[#38e879]/10 text-[#38e879]':result==='패'?'border-[#5693ff] bg-[#5693ff]/10 text-[#75a7ff]':'border-[#8c9ba5] bg-[#8c9ba5]/10 text-[#c0cbd1]'}`}>{result}{index===results.length-1&&<span aria-hidden="true" className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[#ff626a]"/>}</span>):<span className="text-xs text-[#a7b5bd]">기록 없음</span>}
+  </div>
 }
 
 export default function App() {
@@ -118,9 +130,8 @@ export default function App() {
             <div className="mt-2 flex justify-between gap-2 text-xs"><span className="font-bold text-[#c5ff59]">{home.name} {win}%</span><span className="text-[#a7b5bd]">무승부 {draw}%</span><span className="font-bold text-[#c5ff59]">{away.name} {lose}%</span></div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">{(['home_win','draw','away_win'] as const).map((k,i)=><div key={k} className="rounded-lg bg-[#222d35] px-2 py-3"><p>{['홈승','무승부','원정승'][i]} 예상 포인트</p><b className="mt-1 block text-lg">{prediction.points[k]===null?'계산 불가':`${prediction.points[k]}점`}</b></div>)}</div></>}
             <div className="mt-5 grid grid-cols-[1fr_90px_1fr] gap-y-3 border-t border-[#303c43] pt-4 text-center text-sm">
-              <div><div className="flex items-center justify-center gap-2"><Badge team={home}/><h3 className="text-lg font-bold"><TeamName team={home}/></h3></div></div><span className="self-center font-bold text-[#a7b5bd]">VS</span><div><div className="flex items-center justify-center gap-2"><Badge team={away}/><h3 className="text-lg font-bold"><TeamName team={away}/></h3></div></div>
-              <span>{home.rank ? `${home.rank}위` : '정보 없음'}</span><span className="text-xs text-[#a7b5bd]">리그 순위</span><span>{away.rank ? `${away.rank}위` : '정보 없음'}</span>
-              <span className="mt-2 font-medium text-[#c5ff59]">{home.form}</span><span title="EPL 종료 경기 최대 5개 · 왼쪽이 오래된 경기, 오른쪽이 최신 경기 · 평균 득실점도 같은 경기 기준" className="mt-2 text-xs text-[#a7b5bd]">최근 EPL 5경기</span><span className="mt-2 font-medium text-[#c5ff59]">{away.form}</span>
+              <div><div className="flex items-center justify-center gap-2"><Badge team={home}/><h3 className="text-lg font-bold"><TeamName team={home}/></h3></div><SeasonRecord team={home}/></div><span className="self-center font-bold text-[#a7b5bd]">VS</span><div><div className="flex items-center justify-center gap-2"><Badge team={away}/><h3 className="text-lg font-bold"><TeamName team={away}/></h3></div><SeasonRecord team={away}/></div>
+              <FormBadges team={home}/><span title="EPL 종료 경기 최대 5개 · 왼쪽이 오래된 경기, 오른쪽이 최신 경기 · 평균 득실점도 같은 경기 기준" className="mt-2 text-xs text-[#a7b5bd]">최근 EPL 5경기</span><FormBadges team={away}/>
               <span>{home.goals}</span><span className="text-xs text-[#a7b5bd]">평균 득점</span><span>{away.goals}</span>
               <span>{home.conceded}</span><span className="text-xs text-[#a7b5bd]">평균 실점</span><span>{away.conceded}</span>
             </div></> : <><h2 className="text-xl font-bold">AI 분석 안내</h2><h3 className="mt-7 text-base font-semibold">경기가 예정된 날짜를 선택하면</h3><p className="mt-2 text-sm text-[#a7b5bd]">승무패 확률과 팀별 최근 경기 기록이 여기에 표시됩니다.</p><p className="mt-8 rounded-lg bg-[#222d35] px-4 py-3 text-xs text-[#a7b5bd]">최신 경기 일정 불러오기를 누르면 실제 예정 경기를 조회합니다.</p></>}
