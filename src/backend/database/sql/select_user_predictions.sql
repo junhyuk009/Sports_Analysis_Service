@@ -13,6 +13,7 @@ SELECT
     actual_result,
     is_correct,
     points_earned,
+    CASE WHEN is_settled THEN '획득 포인트' ELSE '예상 포인트' END AS points_label,
     is_settled,
     settled_at,
     created_at

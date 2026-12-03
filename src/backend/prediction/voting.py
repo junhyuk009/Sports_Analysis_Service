@@ -59,8 +59,10 @@ class Vote(BaseModel):
 def saved_votes(authorization:str|None=Header(default=None)):
     user_id=identify(authorization)
     with connect() as c:
-        rows=c.execute('SELECT match_external_id,predicted_result,expected_points FROM predictions WHERE user_id=%s',(user_id,)).fetchall()
-    return {'votes':{mid:{'result':result,'points':points} for mid,result,points in rows}}
+        from .settlement import settle_finished
+        settle_finished(c)
+        rows=c.execute('SELECT match_external_id,predicted_result,points_earned,is_settled FROM predictions WHERE user_id=%s',(user_id,)).fetchall()
+    return {'votes':{mid:{'result':result,'points':points,'isSettled':settled} for mid,result,points,settled in rows}}
 
 def store_vote(c,user_id,body):
     row=c.execute('SELECT m.match_id,m.league_id,h.team_name_en,a.team_name_en,m.match_datetime,m.status FROM matches m JOIN teams h ON h.team_id=m.home_team_id JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_id=%s FOR UPDATE OF m',(body.match_id,)).fetchone()
@@ -75,13 +77,13 @@ def store_vote(c,user_id,body):
     points=result['points'][LABELS[body.result]]
     if points is None:raise HTTPException(422,'해당 결과의 포인트를 계산할 수 없습니다.')
     if kickoff<=datetime.now(timezone.utc):raise HTTPException(409,'경기가 시작되어 투표가 마감됐습니다.')
-    saved=c.execute('''INSERT INTO predictions(user_id,match_external_id,league_external_id,home_team_name,away_team_name,match_datetime,predicted_result,expected_points)
+    saved=c.execute('''INSERT INTO predictions(user_id,match_external_id,league_external_id,home_team_name,away_team_name,match_datetime,predicted_result,points_earned)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
-        ON CONFLICT(user_id,match_external_id) DO UPDATE SET predicted_result=EXCLUDED.predicted_result,expected_points=EXCLUDED.expected_points
+        ON CONFLICT(user_id,match_external_id) DO UPDATE SET predicted_result=EXCLUDED.predicted_result,points_earned=EXCLUDED.points_earned
         WHERE predictions.is_settled=FALSE AND predictions.match_datetime>CURRENT_TIMESTAMP
         RETURNING prediction_id''',(user_id,mid,league,home,away,kickoff,body.result,points)).fetchone()
     if not saved:raise HTTPException(409,'이미 마감되거나 정산된 투표입니다.')
-    return {'match_id':mid,'result':body.result,'points':points,'message':'투표와 예상 포인트를 저장했습니다.'}
+    return {'match_id':mid,'result':body.result,'points':points,'isSettled':False,'message':'투표와 예상 포인트를 저장했습니다.'}
 
 @router.post('')
 def vote(body:Vote,authorization:str|None=Header(default=None)):
@@ -99,4 +101,4 @@ def save_batch(body:VoteBatch,authorization:str|None=Header(default=None)):
     # 한 경기라도 마감됐거나 저장에 실패하면 전체 변경을 롤백합니다.
     with connect() as c:
         results=[store_vote(c,user_id,v) for v in sorted(body.votes,key=lambda v:v.match_id)]
-    return {'votes':{r['match_id']:{'result':r['result'],'points':r['points']} for r in results}}
+    return {'votes':{r['match_id']:{'result':r['result'],'points':r['points'],'isSettled':False} for r in results}}

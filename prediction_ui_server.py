@@ -14,6 +14,8 @@ from src.backend.prediction import goal_api_predict_final as goal
 
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title='AI 승부 예측 화면')
+from src.backend.prediction.errors import database_error
+app.add_exception_handler(psycopg.Error, database_error)
 app.include_router(model_api.router,prefix='/api/model')
 from src.backend.prediction.voting import router as voting_router
 app.include_router(voting_router)

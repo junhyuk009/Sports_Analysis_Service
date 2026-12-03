@@ -9,6 +9,7 @@ SELECT
     match_datetime,
     season,
     predicted_result,
+    points_earned,
     created_at
 FROM predictions
 WHERE user_id = %s

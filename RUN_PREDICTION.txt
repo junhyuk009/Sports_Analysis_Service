@@ -12,9 +12,10 @@
    .env와 .vote_session_secret은 Git에 포함하지 않습니다.
    기존 팀 DB에 접속 가능한 주소와 네트워크 허용 설정이 필요합니다.
 
-4. 기존 팀 DB에 투표 예상 포인트 컬럼을 준비합니다.
-   python setup_prediction_db.py
-   여러 번 실행해도 기존 기록은 삭제하지 않습니다.
+4. 기존 predictions.points_earned와 is_settled를 사용하므로 새 컬럼은 필요 없습니다.
+   이전 버전에서 expected_points에 투표 점수를 저장했다면 한 번 실행합니다.
+   python migrate_prediction_points.py
+   해당 컬럼이 없는 DB에서는 아무것도 변경하지 않습니다.
    새 빈 DB의 전체 테이블/팀 데이터 초기화는 별도로 진행해야 합니다.
 
 5. 터미널 두 개에서 각각 실행합니다.
@@ -32,8 +33,11 @@ UI 소스를 수정하는 개발자만 다음 명령으로 다시 빌드하고 d
    npm --prefix prediction-ui run build
 
 승/무/패 선택은 색상으로 표시되고, 경기일정 옆 저장 버튼을 눌러야 DB에 반영됩니다.
-예상 포인트는 서버 모델이 계산해 predictions.expected_points에 저장합니다.
-종료된 경기의 실제 포인트 지급/정산은 이번 변경 범위에 포함되지 않습니다.
+예상 포인트는 서버 모델이 계산해 predictions.points_earned에 저장합니다.
+is_settled=false일 때는 예상 점수이고, 정산 후에는 실제 획득 점수입니다.
+종료 결과가 matches에 저장되면 적중한 투표의 저장 점수를 그대로 지급합니다.
+point_history에 실제 지급 내역을 저장하고, 오답은 획득 0점으로 정산합니다.
+투표 시 점수가 저장되지 않은 과거 기록은 임의 점수로 정산하지 않습니다.
 백엔드와 Streamlit을 서로 다른 서버에서 실행한다면 두 서버에 동일한
 VOTE_SESSION_SECRET을 환경변수로 설정하세요. 같은 프로젝트 폴더에서 실행하면
 자동 생성되는 .vote_session_secret을 공유하므로 추가 설정이 필요 없습니다.
