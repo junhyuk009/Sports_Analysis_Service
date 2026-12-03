@@ -21,6 +21,7 @@ from src.backend.core.config import (
     LIVE_WINDOW_AFTER_MINUTES,
     LIVE_KEEP_FINISHED_MINUTES,
 )
+from src.backend.core import config as _config
 from src.backend.database import db
 from src.backend.services import goal_service
 from src.backend.logic.league_logic import (
@@ -45,6 +46,13 @@ _status = {
 
 DONE_STATUSES = {'FINISHED', 'POSTPONED', 'CANCELLED'}
 
+# 테스트용 강제 조회 (config 에 없으면 False)
+LIVE_FORCE_POLL = getattr(_config, 'LIVE_FORCE_POLL', False)
+
+# 교체 데이터 'A | B' 에서 앞쪽이 들어온 선수면 'in', 나간 선수면 'out', 모르면 None(↔ 로 표시)
+#   실제 경기 하나로 확인 후 설정하세요
+SUB_FIRST_IS = None
+
 
 # ======================================================================
 # 작은 도우미 함수
@@ -54,8 +62,14 @@ def _now():
 
 
 def _minute_key(value):
-    """'90+3' → 90.03, '45' → 45 (정렬용)"""
+    """'90+3' → 90.03, '45' → 45, '14:35'(분:초) → 14.58 (정렬용)"""
     text = str(value or '').replace("'", '').strip()
+    if ':' in text:
+        minute, second = text.split(':', 1)
+        try:
+            return int(minute) + int(second) / 60
+        except ValueError:
+            return 0
     if '+' in text:
         base, extra = text.split('+', 1)
         try:
@@ -155,6 +169,199 @@ def build_commentary(comments):
 
 
 # ======================================================================
+# [추가] 실시간 중계 피드 = 골/카드/교체 이벤트 + 텍스트 중계 (한 목록, 최신이 위)
+# ======================================================================
+# 텍스트 중계 문장 끝부분 → (라벨, 한글, 사소한 장면 여부)
+# 위에서부터 먼저 맞는 것 사용 ('dangerous attack' 이 'attack' 보다 먼저)
+COMMENT_RULES = [
+    ('dangerous attack', '위협', '위험한 공격', False),
+    ('attack', '공격', '공격', False),
+    ('shot on target', '슈팅', '유효 슈팅', False),
+    ('shot off target', '슈팅', '슈팅 (빗나감)', False),
+    ('shot', '슈팅', '슈팅', False),
+    ('corner kick', '코너킥', '코너킥', False),
+    ('corner', '코너킥', '코너킥', False),
+    ('free kick', '프리킥', '프리킥', False),
+    ('penalty', '페널티', '페널티킥', False),
+    ('offside', '오프사이드', '오프사이드', False),
+    ('in possession', '점유', '볼 점유', True),
+    ('goal kick', '골킥', '골킥', True),
+    ('throw in', '스로인', '스로인', True),
+    ('throw-in', '스로인', '스로인', True),
+]
+# 이벤트 목록과 겹치는 문장은 텍스트 중계에서 제외
+COMMENT_SKIP = ('goal', 'yellow card', 'red card', 'substitution')
+
+
+def _match_team(short_name, home, away):
+    """'Manchester Utd' 같은 짧은 이름 → (HOME/AWAY, 화면 이름)"""
+    first = (short_name or '').lower().split(' ')[0]
+    for side, team in (('HOME', home), ('AWAY', away)):
+        if first and first in (team.get('team_name_en') or '').lower():
+            return side, team.get('name')
+    return None, short_name
+
+
+def _comment_minute(value):
+    """'79:40'(분:초) → "80'" (축구 표기: 80번째 분), '45' → "45'" """
+    text = str(value or '').strip()
+    if not text:
+        return ''
+    if ':' in text:
+        try:
+            return f"{int(text.split(':')[0]) + 1}'"
+        except ValueError:
+            return text
+    return f"{text}'"
+
+
+def convert_comment(comment, home, away):
+    text = str(comment.get('text') or '').strip()
+    lower = text.lower()
+    # 골/카드/교체는 이벤트 목록에 더 자세히 있으므로 중계 문장은 제외 ('Goal Newcastle', 'Newcastle goal' 등)
+    if not text or lower.endswith(COMMENT_SKIP) or lower.startswith(COMMENT_SKIP):
+        return None
+
+    item = {'type': 'COMMENT', 'minute': _comment_minute(comment.get('time')),
+            'team': None, 'label': '중계', 'title': text, 'detail': '', 'minor': False,
+            '_sort': _minute_key(comment.get('time'))}
+
+    for suffix, label, korean, minor in COMMENT_RULES:
+        if lower.endswith(suffix):
+            side, team_name = _match_team(text[:-len(suffix)].strip(), home, away)
+            item.update(team=side, label=label, title=f'{team_name} {korean}'.strip(), minor=minor)
+            break
+    return item
+
+
+def _sub_text(change):
+    """교체 데이터 → 'A OUT · B IN' (순서를 모르면 'A ↔ B')"""
+    if isinstance(change, dict):
+        return f"{change.get('out', '?')} OUT · {change.get('in', '?')} IN"
+    parts = [p.strip() for p in str(change).split('|')]
+    if len(parts) != 2:
+        return str(change)
+    if SUB_FIRST_IS == 'in':
+        return f'{parts[1]} OUT · {parts[0]} IN'
+    if SUB_FIRST_IS == 'out':
+        return f'{parts[0]} OUT · {parts[1]} IN'
+    return f'{parts[0]} ↔ {parts[1]}'
+
+
+def build_feed(events, cards, substitutions, comments, home, away):
+    """
+    return: (feed, home_scorers, away_scorers)
+      feed 항목: {type, minute, team, label, title, detail, minor}
+    """
+    feed = []
+    scorers = {'HOME': [], 'AWAY': []}
+    team_name = {'HOME': home.get('name'), 'AWAY': away.get('name')}
+
+    for event in events or []:
+        scorer = event.get('homeScorer') or event.get('awayScorer')
+        if not scorer:
+            continue
+        side = 'HOME' if event.get('homeScorer') else 'AWAY'
+        assist = event.get('homeAssist') or event.get('awayAssist')
+        minute = _minute_text(event)
+        scorers[side].append(f'{scorer} {minute}'.strip())
+
+        detail = [team_name[side]]
+        if assist:
+            detail.append(f'도움 {assist}')
+        if event.get('score'):
+            detail.append(str(event['score']).replace(' ', ''))
+        feed.append({'type': 'GOAL', 'minute': minute, 'team': side, 'label': 'GOAL',
+                     'title': f'골! {scorer}', 'detail': ' · '.join(d for d in detail if d), 'minor': False,
+                     '_sort': _minute_key(event.get('timeNum') or event.get('time'))})
+
+    for card in cards or []:
+        player = card.get('homeFault') or card.get('awayFault')
+        if not player:
+            continue
+        side = 'HOME' if card.get('homeFault') else 'AWAY'
+        is_red = 'red' in str(card.get('card') or '').lower()
+        feed.append({'type': 'CARD', 'minute': _minute_text(card), 'team': side,
+                     'label': '퇴장' if is_red else '경고',
+                     'title': f"{player}에게 {'레드' if is_red else '옐로'}카드",
+                     'detail': team_name[side] or '', 'minor': False, 'red': is_red,
+                     '_sort': _minute_key(card.get('timeNum') or card.get('time'))})
+
+    for sub in substitutions or []:
+        change = sub.get('substitution')
+        if not change:
+            continue
+        side = 'HOME' if str(sub.get('team', '')).lower() == 'home' else 'AWAY'
+        feed.append({'type': 'SUB', 'minute': _minute_text(sub), 'team': side, 'label': '교체',
+                     'title': f'{team_name[side]} 선수 교체', 'detail': _sub_text(change), 'minor': False,
+                     '_sort': _minute_key(sub.get('timeNum') or sub.get('time'))})
+
+    for comment in comments or []:
+        item = convert_comment(comment, home, away)
+        if item:
+            feed.append(item)
+
+    # 같은 분이면 골 > 카드 > 교체 > 중계 순
+    priority = {'GOAL': 3, 'CARD': 2, 'SUB': 1, 'COMMENT': 0}
+    feed.sort(key=lambda item: (item['_sort'], priority[item['type']]), reverse=True)
+    for item in feed:
+        item.pop('_sort')
+    return feed, scorers['HOME'], scorers['AWAY']
+
+
+def build_lineup(side_data, formation):
+    """
+    라인업 1팀 → {'formation', 'players', 'rows', 'substitutes'}
+      rows: 포메이션대로 나눈 줄 (공격수 줄이 맨 앞, 골키퍼 줄이 맨 뒤)
+            포메이션을 알 수 없으면 None → 화면에서 명단만 표시
+    """
+    side_data = side_data if isinstance(side_data, dict) else {}
+    players = [
+        {
+            'number': p.get('lineupNumber'),
+            'name': p.get('lineupPlayer'),
+            'position': p.get('playerPosition') or '',
+            'order': _to_int(p.get('lineupPosition')),
+        }
+        for p in side_data.get('startingLineups') or [] if p.get('lineupPlayer')
+    ]
+    substitutes = [
+        {'number': p.get('lineupNumber'), 'name': p.get('lineupPlayer')}
+        for p in side_data.get('substitutes') or [] if isinstance(p, dict) and p.get('lineupPlayer')
+    ]
+
+    rows = None
+    try:
+        parts = [int(x) for x in str(formation or '').split('-')]
+    except ValueError:
+        parts = []
+
+    # 포메이션 숫자 합 10 + 선발 11명 + 모두 순서값 있음 → 줄 나누기
+    if parts and sum(parts) == 10 and len(players) == 11 and all(p['order'] is not None for p in players):
+        ordered = sorted(players, key=lambda p: p['order'])
+        rows = [ordered[:1]]   # 골키퍼
+        index = 1
+        for count in parts:
+            rows.append(ordered[index:index + count])
+            index += count
+        rows.reverse()         # 공격수가 위
+
+    return {
+        'formation': formation if rows else (formation or None),
+        'players': players,
+        'rows': rows,
+        'substitutes': substitutes,
+    }
+
+
+def _to_int(value):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+# ======================================================================
 # 폴링 대상인지 판단 (API 호출량 절약)
 # ======================================================================
 def in_live_window():
@@ -218,12 +425,25 @@ async def _load_match(raw, teams_by_id, team_id_by_name, epl_id):
     except HTTPException:
         comments = _live_cache.get(match_id, {}).get('commentary_raw', [])
 
+    # [추가] 라인업: 경기 중 바뀌지 않으므로 처음 한 번만 (비어 있으면 다음에 다시)
+    lineups_raw = _live_cache.get(match_id, {}).get('lineups_raw') or {}
+    if not lineups_raw:
+        try:
+            lineups_raw = await goal_service.fixture_lineups(match_id)
+            _count_call()
+        except HTTPException:
+            lineups_raw = {}
+
     db_match = convert_match(data, team_id_by_name, epl_id)
     if db_match is None:  # 시간 정보가 없으면 DB 저장은 건너뛰고 화면용만
         return None, None
 
     home_score, away_score = split_score(db_match['score'])
     home_id, away_id = db_match['home_team_id'], db_match['away_team_id']
+    home_team = team_info(home_id, teams_by_id.get(home_id), data.get('homeTeamName'))
+    away_team = team_info(away_id, teams_by_id.get(away_id), data.get('awayTeamName'))
+
+    feed, home_scorers, away_scorers = build_feed(events, cards, substitutions, comments, home_team, away_team)
 
     entry = {
         'match_id': match_id,
@@ -232,10 +452,22 @@ async def _load_match(raw, teams_by_id, team_id_by_name, epl_id):
         'minute': data.get('matchMinute') or '',     # "47", "45+", "Half Time" ...
         'period': data.get('matchPeriod'),           # FIRST_HALF / HALF_TIME / SECOND_HALF ...
         'kickoff': db_match['match_datetime'].astimezone(KST).isoformat(),
-        'home_team': team_info(home_id, teams_by_id.get(home_id), data.get('homeTeamName')),
-        'away_team': team_info(away_id, teams_by_id.get(away_id), data.get('awayTeamName')),
+        'home_team': home_team,
+        'away_team': away_team,
         'home_score': home_score,
         'away_score': away_score,
+        # [추가] 점수판 정보
+        'round': data.get('matchRound'),
+        'stadium': data.get('matchStadium'),
+        'home_scorers': home_scorers,
+        'away_scorers': away_scorers,
+        # [추가] 실시간 중계 피드 + 라인업
+        'feed': feed,
+        'lineups': {
+            'home': build_lineup(lineups_raw.get('home'), data.get('homeTeamSystem')),
+            'away': build_lineup(lineups_raw.get('away'), data.get('awayTeamSystem')),
+        },
+        'lineups_raw': lineups_raw,
         'timeline': build_timeline(events, cards, substitutions),
         'commentary': build_commentary(comments),
         'commentary_raw': comments,
@@ -262,7 +494,7 @@ async def poll_live():
     _status['api_calls'] = 0
 
     # 1) 경기 시간대가 아니고, 진행 중인 캐시도 없으면 → API 호출 없이 종료
-    if not _has_running_cache() and not in_live_window():
+    if not LIVE_FORCE_POLL and not _has_running_cache() and not in_live_window():
         _evict_finished()
         _status['last_result'] = '경기 시간 아님 (API 호출 없음)'
         return
@@ -335,7 +567,8 @@ async def poll_live():
 # ======================================================================
 def _summary(entry):
     """목록용 (이벤트/텍스트 중계 제외)"""
-    return {k: v for k, v in entry.items() if k not in ('timeline', 'commentary', 'commentary_raw', 'finished_at')}
+    return {k: v for k, v in entry.items()
+            if k not in ('timeline', 'commentary', 'commentary_raw', 'feed', 'lineups', 'lineups_raw', 'finished_at')}
 
 
 def _next_match():
@@ -372,7 +605,7 @@ def get_live_match(match_id: str):
     entry = _live_cache.get(match_id)
     if entry is None:
         raise HTTPException(404, '중계 정보가 없습니다 (진행 중이거나 막 끝난 경기만 조회 가능)')
-    return {k: v for k, v in entry.items() if k not in ('commentary_raw', 'finished_at')}
+    return {k: v for k, v in entry.items() if k not in ('commentary_raw', 'lineups_raw', 'finished_at')}
 
 
 def get_status():
