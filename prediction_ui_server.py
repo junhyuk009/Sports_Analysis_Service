@@ -21,6 +21,8 @@ from src.backend.prediction.voting import router as voting_router
 app.include_router(voting_router)
 KO={'Liverpool':'리버풀','Sunderland':'선덜랜드','Chelsea':'첼시','Crystal Palace':'크리스털 팰리스','Man City':'맨시티','Leeds':'리즈','Hull':'헐 시티',"Nott'm Forest":'노팅엄','Arsenal':'아스널','Man United':'맨유','Tottenham':'토트넘','Everton':'에버턴','Fulham':'풀럼','Brighton':'브라이턴','Newcastle':'뉴캐슬','Aston Villa':'애스턴 빌라','Bournemouth':'본머스','Brentford':'브렌트퍼드','Wolves':'울버햄프턴','West Ham':'웨스트햄','Coventry':'코번트리'}
 
+KO['Ipswich']='입스위치'
+
 def db_data():
     from src.backend.database.db import _get_database_url
     try:url=_get_database_url()

@@ -1,82 +1,24 @@
-# import html
-# import requests
-# import streamlit as st
-# from common.api import API_BASE_URL
-# from common.header import show_header
-# from common.style import hide_sidebar
-#
-# show_header()
-# hide_sidebar()
-#
-# st.title('Sports Match Info')
-#
-# STAT_ITEMS = [
-#     ("Ball Possession", "볼점유율", True),
-#     ("Shots Total", "슈팅", False),
-#     ("Shots On Goal", "유효슈팅", False),
-#     ("Passes Total", "패스시도", False),
-#     ("Passes Accurate", "패스성공", False),
-#     ("Dangerous Attacks", "위험한 공격", False),
-#     ("Corners", "코너킥", False),
-#     ("Free Kick", "프리킥", False),
-#     ("Offsides", "오프사이드", False),
-#     ("Saves", "선방", False),
-#     ("Goal Kick", "골킥", False),
-#     ("Substitution", "선수교체", False),
-#     ("Fouls", "파울", False),
-#     ("Yellow Cards", "경고", False),
-#     ("Red Cards", "퇴장", False),
-# ]
-#
-#
-# def _to_num(val) -> float:
-#     try:
-#         return float(str(val).replace("%", "").strip())
-#     except (TypeError, ValueError):
-#         return 0.0
-#
-#
-# @st.cache_data(ttl=300, show_spinner="경기 상세 기록을 불러오는 중...")
-# def fetch_match_detail(match_id: str):
-#     try:
-#         res = requests.get(f"{API_BASE_URL}/api/v1/matches/{match_id}/detail", timeout=15)
-#         if res.status_code >= 400:
-#             return None, f"데이터를 불러오지 못했습니다. ({res.status_code})"
-#         return res.json(), None
-#     except requests.RequestException:
-#         return None, "백엔드 서버에 연결할 수 없습니다."
-#
-#
-# # league.py 선택된 매치
-# match = st.session_state.get("selected_match")
-#
-# top_l, top_r = st.columns([5, 1])
-# with top_l:
-#     st.title("경기 상세 기록")
-# with top_r:
-#     if st.button("← 일정으로", use_container_width=True):
-#         st.switch_page("pages/league.py")
-#
-# if not match:
-#     st.info("리그 일정 화면에서 종료된 경기를 선택해 주세요.")
-#     st.stop()
-#
-# home = match["home_team"]
-# away = match["away_team"]
-# match_id = match["match_id"]
-
-
+import html
 import streamlit as st
 
 from common.header import show_header
 from common.api import call_api
 from common.style import hide_sidebar
+from src.backend.database.db import select_teams
 
 
 show_header()
 hide_sidebar()
 
 st.title("Match Information")
+
+
+@st.cache_data(ttl=3600)
+def get_teams_by_id() -> dict:
+    try:
+        return {str(t["team_id"]): t for t in select_teams()}
+    except Exception:
+        return {}
 
 
 def show_match_info():
@@ -101,34 +43,70 @@ def show_match_info():
         detail = data.get("detail", {})
         statistics = data.get("statistics", {})
 
-        home_name = detail.get("homeTeamName", "홈팀")
-        away_name = detail.get("awayTeamName", "원정팀")
+        teams_map = get_teams_by_id()
+        home_id = str(detail.get("homeTeamId") or "")
+        away_id = str(detail.get("awayTeamId") or "")
+        home_db = teams_map.get(home_id, {})
+        away_db = teams_map.get(away_id, {})
+
+        home_name = home_db.get("team_name_ko") or detail.get("homeTeamName", "홈팀")
+        away_name = away_db.get("team_name_ko") or detail.get("awayTeamName", "원정팀")
+        home_logo = (
+            detail.get("teamHomeBadge")
+            or (detail.get("homeTeam") or {}).get("badge")
+            or home_db.get("image")
+            or ""
+        )
+        away_logo = (
+            detail.get("teamAwayBadge")
+            or (detail.get("awayTeam") or {}).get("badge")
+            or away_db.get("image")
+            or ""
+        )
 
         home_score = detail.get("homeTeamScore", "-")
         away_score = detail.get("awayTeamScore", "-")
 
         match_date = detail.get("matchDate", "")
-        # match_time = detail.get("matchTime", "")
         match_status = detail.get("matchStatus", "")
 
-        st.subheader(f"{home_name} vs {away_name}")
+        st.caption(f"{match_date} | {match_status}")
 
-        st.caption(
-            f"{(match_date)}| {match_status}"
-        )
-
-        home_col, score_col, away_col = st.columns([2, 1, 2])
+        home_col, score_col, away_col = st.columns([2, 1, 2], vertical_alignment="center")
 
         with home_col:
-            st.markdown(f"### {home_name}")
+            home_img = (
+                f'<img src="{html.escape(home_logo, quote=True)}" '
+                'style="width:64px; height:64px; object-fit:contain; margin-bottom:8px;">'
+                if home_logo
+                else ""
+            )
+            st.markdown(
+                f"<div style='text-align:center;'>{home_img}"
+                f"<div style='font-size:20px; font-weight:700;'>{html.escape(home_name)}</div>"
+                f"<div style='font-size:12px; color:#9aa4b2;'>HOME</div></div>",
+                unsafe_allow_html=True,
+            )
 
         with score_col:
             st.markdown(
-                f"## {home_score} : {away_score}"
+                f"<div style='text-align:center; font-size:36px; font-weight:800;'>{home_score} : {away_score}</div>",
+                unsafe_allow_html=True,
             )
 
         with away_col:
-            st.markdown(f"### {away_name}")
+            away_img = (
+                f'<img src="{html.escape(away_logo, quote=True)}" '
+                'style="width:64px; height:64px; object-fit:contain; margin-bottom:8px;">'
+                if away_logo
+                else ""
+            )
+            st.markdown(
+                f"<div style='text-align:center;'>{away_img}"
+                f"<div style='font-size:20px; font-weight:700;'>{html.escape(away_name)}</div>"
+                f"<div style='font-size:12px; color:#9aa4b2;'>AWAY</div></div>",
+                unsafe_allow_html=True,
+            )
 
         st.divider()
 
