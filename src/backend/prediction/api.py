@@ -1,22 +1,23 @@
-from functools import lru_cache
 from pathlib import Path
 import os
 
-import joblib
+from .model_cache import load_model, clear_models
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from datetime import date as MatchDate
-from .predictor import predict
+from .prediction_cache import cached_predict as predict
 
 app = FastAPI(title='EPL AI 승률 예측', description='학습된 모델로 홈승·무승부·원정승 확률을 제공합니다.')
 MODEL = Path(os.getenv('MODEL_PATH', str(Path(__file__).resolve().parent/'artifacts/model.joblib')))
 
 
-@lru_cache(maxsize=1)
 def bundle():
     if not MODEL.exists():
         raise HTTPException(503, '학습 모델이 없습니다. 먼저 predictor.py train을 실행하세요.')
-    return joblib.load(MODEL)
+    return load_model(MODEL)
+
+# Kept for explicit test/admin invalidation, never invoked for ordinary requests.
+bundle.cache_clear = clear_models
 
 
 class Match(BaseModel):
@@ -33,21 +34,18 @@ def health():
 
 @app.get('/teams')
 def teams():
-    bundle.cache_clear()
     df = bundle()['history']
     return {'teams': sorted(set(df.home_team) | set(df.away_team)), 'history_through': str(df.date.max().date())}
 
 
 @app.get('/metrics')
 def metrics():
-    bundle.cache_clear()
     return bundle()['report']
 
 
 @app.post('/predict')
 def prediction(match: Match):
     try:
-        bundle.cache_clear()
         return predict(bundle(), match.home_team.strip(), match.away_team.strip(), match.date.isoformat(), match.player_context)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

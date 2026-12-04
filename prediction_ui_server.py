@@ -40,7 +40,14 @@ def db_data():
 
 @app.get('/api/ui/data')
 async def ui_data():
-    bundle.cache_clear();b=bundle();history=b['history'];names=sorted(set(history.home_team)|set(history.away_team))
+    b=bundle();history=b['history'];names=sorted(set(history.home_team)|set(history.away_team))
+    from src.backend.logic.league_logic import get_fixtures
+    from datetime import timedelta
+    today=datetime.now(ZoneInfo('Asia/Seoul')).date()
+    try:
+        await get_fixtures(date_from=today-timedelta(days=2),date_to=today+timedelta(days=14),refresh=False)
+    except (HTTPException,psycopg.Error):
+        pass  # Existing DB fixtures remain available when upstream refresh fails.
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False

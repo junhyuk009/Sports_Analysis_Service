@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
 from .api import bundle
-from .predictor import predict
+from .prediction_cache import cached_predict as predict
 from .goal_api_predict_final import canonical_team
 
 router=APIRouter(prefix='/api/ui/votes',tags=['승부 예측 투표'])
@@ -74,7 +74,6 @@ def store_vote(c,user_id,body):
         raise HTTPException(409,'경기가 시작되었거나 참여할 수 없는 상태입니다.')
     if not c.execute('SELECT 1 FROM users WHERE user_id=%s',(user_id,)).fetchone():
         raise HTTPException(401,'등록된 사용자가 아닙니다. 다시 로그인해주세요.')
-    bundle.cache_clear()
     result=predict(bundle(),canonical_team(home),canonical_team(away),kickoff.astimezone(timezone.utc).date().isoformat())
     points=result['points'][LABELS[body.result]]
     if points is None:raise HTTPException(422,'해당 결과의 포인트를 계산할 수 없습니다.')
