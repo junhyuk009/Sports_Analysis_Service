@@ -34,6 +34,7 @@ def render_prediction():
           return;
         }
         if (event.data?.type !== 'prediction:team') return;
+        if (![...document.querySelectorAll('iframe')].some(frame => frame.contentWindow === event.source)) return;
         const teamId = event.data.teamId;
         if (typeof teamId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(teamId)) return;
         window.location.assign('/team?team_id=' + encodeURIComponent(teamId));

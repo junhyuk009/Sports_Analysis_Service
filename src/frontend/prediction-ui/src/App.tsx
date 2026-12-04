@@ -22,7 +22,7 @@ function Badge({ team, large = false }: { team: Team; large?: boolean }) {
     <text x="20" y="27" textAnchor="middle" fill="white" fontSize="11" fontWeight="800">{team.short}</text>
   </svg>
 }
-function TeamName({team}:{team:Team}){return team.detailsUrl?<a href={team.detailsUrl} onClick={event=>{if(window.parent!==window){event.preventDefault();const teamId=new URL(team.detailsUrl!,window.location.href).searchParams.get("team_id");if(teamId)window.parent.postMessage({type:"prediction:team",teamId},new URL(team.detailsUrl!,window.location.href).origin)}}} className="underline-offset-4 hover:underline" aria-label={`${team.name} 팀 상세 정보`}>{team.name}</a>:<span>{team.name}</span>}
+function TeamName({team}:{team:Team}){return team.detailsUrl?<a href={team.detailsUrl} onClick={event=>{if(window.parent!==window){event.preventDefault();const teamId=new URL(team.detailsUrl!,window.location.href).searchParams.get("team_id");if(teamId)window.parent.postMessage({type:"prediction:team",teamId},'*')}}} className="underline-offset-4 hover:underline" aria-label={`${team.name} 팀 상세 정보`}>{team.name}</a>:<span>{team.name}</span>}
 function CalendarIcon() {
   return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 2v6m10-6v6M3 11h18" /></svg>
 }
