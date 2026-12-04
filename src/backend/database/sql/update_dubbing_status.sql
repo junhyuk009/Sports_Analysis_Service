@@ -3,4 +3,4 @@
 
 UPDATE dubbing
 SET status = %s
-WHERE dubbing_id = %s;
+WHERE project_seq = %s;

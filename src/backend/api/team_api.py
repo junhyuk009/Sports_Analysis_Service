@@ -4,7 +4,7 @@ import requests
 from dotenv import load_dotenv
 
 # project2 폴더 경로
-ROOT_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = Path(__file__).resolve().parents[3]
 
 # project2/.env 파일 불러오기
 load_dotenv(ROOT_DIR / ".env")

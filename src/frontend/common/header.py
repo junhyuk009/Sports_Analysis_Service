@@ -5,7 +5,7 @@ from common.session import (
     logout_user
 )
 
-def show_header():
+def show_header(show_monitor=True):
 
     cols = st.columns(
         [3.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2.5]
@@ -31,6 +31,9 @@ def show_header():
     with cols[5]:
         st.page_link("pages/prediction.py", label="승부 예측")
 
+    with cols[6]:
+        st.page_link('pages/dubbing.py', label='하이라이트 더빙')
+
     # 3. 닉네임
     nickname = st.session_state.get("nickname")
 
@@ -54,7 +57,8 @@ def show_header():
             timer_col, logout_col = st.columns([1, 1.5])
 
             with timer_col:
-                show_activity_monitor()
+                if show_monitor:
+                    show_activity_monitor()
 
             with logout_col:
                 if st.button("로그아웃", key="header_logout"):

@@ -5,4 +5,4 @@ UPDATE dubbing
 SET
     result_url = %s,
     status = 'Y'
-WHERE dubbing_id = %s;
+WHERE project_seq = %s;

@@ -1,6 +1,6 @@
 # teams 테이블 team_id >> players 테이블에 저장
 import psycopg
-from backend.database.db import DATABASE_URL, SQL_DIR
+from src.backend.database.db import DATABASE_URL, SQL_DIR
 
 
 def update_player_team_ids():

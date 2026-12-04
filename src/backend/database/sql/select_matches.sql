@@ -1,3 +1,4 @@
+-- 전체 경기 조회
 SELECT
     id,
     match_id,
