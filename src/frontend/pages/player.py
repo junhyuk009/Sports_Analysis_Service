@@ -50,8 +50,11 @@ if error:
 team_players, _ = get_team_players(player["team_id"]) if player.get("team_id") else ([], None)
 team_players = team_players or []
 
-# 시즌 통계 (Goal API) - 실패해도 DB 값으로 페이지 표시
-stats_data, stats_error = get_player_stats(player_id)
+# Goal API 와 매칭된 선수인지 (api_player_id 없으면 시즌/최근 기록 대신 "추후 업데이트" 안내)
+has_api_data = bool(player.get("api_player_id"))
+
+# 시즌 통계 (Goal API) - 실패해도 DB 값으로 페이지 표시 / 매칭 안 된 선수는 호출 안 함
+stats_data, stats_error = get_player_stats(player_id) if has_api_data else ({}, None)
 stats_data = stats_data or {}
 stats = stats_data.get("stats") or {}
 api_rank = stats_data.get("team_rank") or {}
@@ -65,6 +68,26 @@ api_profile = stats_data.get("profile") or {}  # Goal API /players/{id} 프로�
 def esc(value, default="-"):
     """HTML 에 넣을 값 이스케이프 (None → 기본값)"""
     return html.escape(str(value)) if value not in (None, "") else default
+
+
+def html_block(text):
+    """
+    여러 줄 HTML → 한 줄로 (st.markdown 에 그대로 넣으면
+    빈 줄 / 4칸 이상 들여쓰기 줄부터 코드 블록으로 보이는 문제 방지)
+    """
+    return "".join(line.strip() for line in text.splitlines())
+
+
+def back_to_team_button():
+    """⑥ 팀 선수단으로 돌아가기"""
+    st.write("")
+    if st.button(f"← {team_ko} 선수단으로 돌아가기", type="tertiary"):
+        if player.get("team_id"):
+            st.session_state.selected_team_id = player["team_id"]
+        st.switch_page(
+            "pages/team.py",
+            query_params={"team_id": player["team_id"]} if player.get("team_id") else None
+        )
 
 
 def to_int(value):
@@ -202,6 +225,15 @@ st.markdown(f"""
     font-size: 0.65rem;
 }}
 .player-hero .badge.injured {{ border-color: #ff6b6b; color: #ff6b6b; }}
+.pending-box {{
+    border: 1px dashed #3a463a;
+    border-radius: 12px;
+    padding: 40px 24px;
+    text-align: center;
+    background: #141a15;
+}}
+.pending-title {{ color: #e8e8e8; font-size: 1.05rem; font-weight: 700; }}
+.pending-sub {{ color: #8b8f8b; font-size: 0.85rem; margin-top: 8px; }}
 .season-row {{
     display: grid;
     grid-template-columns: 90px 1fr 80px;
@@ -270,7 +302,7 @@ badges = "".join([
 ])
 number_text = f"{number:02d}" if isinstance(number, int) else "-"
 
-st.markdown(f"""
+st.markdown(html_block(f"""
 <div class="player-hero">
     <div style="display:flex; align-items:center; gap:28px;">
         {photo_html}
@@ -286,9 +318,23 @@ st.markdown(f"""
         <div class="pos-label">{esc(position_label)}</div>
     </div>
 </div>
-""", unsafe_allow_html=True)
+"""), unsafe_allow_html=True)
 
 st.write("")
+
+
+# ----------------------------------------------------------------------
+# Goal API 와 매칭 안 된 선수 → 기록 영역(③④⑤) 대신 안내 문구만 표시
+# ----------------------------------------------------------------------
+if not has_api_data:
+    st.markdown(html_block("""
+    <div class="pending-box">
+        <div class="pending-title">해당 플레이어 정보는 추후 업데이트 예정입니다.</div>
+        <div class="pending-sub">시즌 기록과 최근 출전 기록은 데이터 연동이 완료되면 표시됩니다.</div>
+    </div>
+    """), unsafe_allow_html=True)
+    back_to_team_button()
+    st.stop()
 
 
 # ----------------------------------------------------------------------
@@ -415,14 +461,14 @@ with left:
                 </div>'''
                 for label, _, text, bar in season_rows
             )
-            st.markdown(rows_html, unsafe_allow_html=True)
+            st.markdown(html_block(rows_html), unsafe_allow_html=True)
             st.markdown(
                 '<div class="season-note">막대: 횟수는 팀 내 최고 기록 대비 · 비율은 100% 기준</div>',
                 unsafe_allow_html=True
             )
 
 # ----------------------------------------------------------------------
-# ⑤ 최근 출전 기록 (팀 최근 종료 경기 5개 기준)
+# ⑤ 최근 출전 기록 (팀 최근 종료 경기 5개 기준, DB match_player_stats 만 읽음)
 # ----------------------------------------------------------------------
 RESULT_LABELS = {"W": "승", "D": "무", "L": "패"}
 
@@ -435,7 +481,12 @@ def minutes_cell(row):
         return f"{row['minutes']}'{note}"
     if role == "sub_in":
         return f"{row['minutes']}' <span class='date'>({row['sub_in']}' 투입)</span>"
-    return {"bench": "벤치", "not_in_squad": "명단 제외"}.get(role, "-")
+    return {
+        "bench": "벤치",
+        "not_in_squad": "명단 제외",
+        "pending": "집계 중",   # 경기 끝난 뒤 스케줄러(30분 간격)가 아직 수집 전
+        "unknown": "정보 없음",  # Goal API 에 라인업이 없는 경기
+    }.get(role, "-")
 
 
 def count_cell(value):
@@ -458,7 +509,7 @@ with right:
         if recent_error:
             st.warning(f"최근 출전 기록을 불러오지 못했습니다. {recent_error}")
         elif not recent_rows:
-            st.caption("최근 60일 동안 종료된 팀 경기가 없습니다.")
+            st.caption("아직 종료된 팀 경기 기록이 없습니다.")
         else:
             body = ""
             for row in recent_rows:
@@ -492,18 +543,10 @@ with right:
             </table>
             <div class="season-note">출전 시간은 교체·퇴장 시간 기준 추정치 (추가시간 제외)</div>
             """
-            # 들여쓰기가 남아 있으면 markdown 이 코드 블록으로 처리 → 줄마다 공백 제거
-            st.markdown(
-                "".join(line.strip() for line in table_html.splitlines()),
-                unsafe_allow_html=True
-            )
+            st.markdown(html_block(table_html), unsafe_allow_html=True)
 
 
 # ----------------------------------------------------------------------
 # ⑥ 팀 선수단으로 돌아가기
 # ----------------------------------------------------------------------
-st.write("")
-if st.button(f"← {team_ko} 선수단으로 돌아가기", type="tertiary"):
-    if player.get("team_id"):
-        st.session_state.selected_team_id = player["team_id"]
-    st.switch_page("pages/team.py", query_params={"team_id": player["team_id"]} if player.get("team_id") else None)
+back_to_team_button()
