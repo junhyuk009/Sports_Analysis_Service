@@ -75,6 +75,20 @@ function FixtureVoteCard({fixture,home,away,value,pending,saved,disabled,selecte
 }
 
 export default function App() {
+  const [rankingPeriod,setRankingPeriod]=useState<'total'|'monthly'>('total')
+  const [monthlyRanking,setMonthlyRanking]=useState<string[][]>([])
+  const [rankingError,setRankingError]=useState('')
+  const [rankingLoading,setRankingLoading]=useState(false)
+  const [rankingMonth,setRankingMonth]=useState('')
+  useEffect(()=>{
+    if(rankingPeriod!=='monthly')return
+    const controller=new AbortController();setRankingLoading(true);setRankingError('')
+    read<{month:string;ranking:string[][]}>('/api/ui/monthly-ranking',undefined,controller.signal)
+      .then(data=>{if(!controller.signal.aborted){setMonthlyRanking(data.ranking);setRankingMonth(data.month)}})
+      .catch(error=>{if(error.name!=='AbortError')setRankingError(error.message)})
+      .finally(()=>{if(!controller.signal.aborted)setRankingLoading(false)})
+    return()=>controller.abort()
+  },[rankingPeriod])
   useEffect(()=>{
     const main=document.querySelector('main')
     if(!main||window.parent===window)return
@@ -92,6 +106,7 @@ export default function App() {
   const calendar = useRef<HTMLDivElement>(null)
   const [teams,setTeams]=useState<Team[]>([]),[allFixtures,setAllFixtures]=useState<Fixture[]>([]),[ranking,setRanking]=useState<string[][]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[prediction,setPrediction]=useState<Prediction|null>(null),[predicting,setPredicting]=useState(false)
   const [votes,setVotes]=useState<Record<string,SavedVote>>({}),[saving,setSaving]=useState<string|null>(null),[voteNotice,setVoteNotice]=useState('')
+  const displayedRanking=rankingPeriod==='monthly'?monthlyRanking:ranking
   useEffect(()=>{if(voteToken)read<{votes:Record<string,SavedVote>}>('/api/ui/votes').then(d=>setVotes(d.votes)).catch(e=>setVoteNotice(e.message))},[])
   const [rewards,setRewards]=useState<Record<string,number|null>>({})
   const onReward=useCallback((id:string,result:string,points:number|null)=>setRewards(old=>old[id+':'+result]===points?old:{...old,[id+':'+result]:points}),[])
@@ -198,10 +213,10 @@ export default function App() {
         </section>
       </div>
       <aside className="flex flex-col gap-5">
-        <section className="rounded-2xl bg-[#171f26] px-6 py-5"><h2 className="text-[23.958px] font-bold">포인트 랭킹</h2><p className="mt-2 text-[15.246px] text-[#a7b5bd]">승부예측에 참여하고 순위를 높여보세요</p><div className="mt-4 flex justify-between rounded-lg bg-[#273529] px-3 py-3 text-[13.068px]"><span className="text-[#c5ff59]">누적 포인트</span></div>
+        <section className="rounded-2xl bg-[#171f26] px-6 py-5"><h2 className="text-[23.958px] font-bold">포인트 랭킹</h2><div className="mt-4 grid grid-cols-2 gap-2">{(['total','monthly'] as const).map(period=><button type="button" key={period} onClick={()=>setRankingPeriod(period)} aria-pressed={rankingPeriod===period} className={`rounded-lg px-2 py-2 text-xs font-bold ${rankingPeriod===period?'bg-[#c5ff59] text-black':'bg-[#222d35] text-[#a7b5bd]'}`}>{period==='total'?'누적 총합 순위':'월간 종합 순위'}</button>)}</div>{rankingPeriod==='monthly'&&<p className="mt-2 text-[29.04px] text-[#a7b5bd]">{rankingMonth}</p>}{rankingLoading&&<p role="status">Loading...</p>}{rankingError&&<p role="alert">{rankingError}</p>}
           <div className="mt-5 grid grid-cols-[40px_1fr_72px] px-1 pb-3 text-[13.068px] text-[#a7b5bd]"><span>등수</span><span>닉네임</span><span className="text-right">포인트</span></div>
-          {ranking.length===0&&<p className="py-8 text-center text-[15.246px] text-[#a7b5bd]">아직 지급된 포인트 기록이 없습니다.</p>}<ol>{ranking.map(([name, points], i) => <li key={name} className={`grid min-h-12 grid-cols-[40px_1fr_78px] items-center px-2 text-[15.246px] ${i === 0 ? '-mx-2 rounded-lg bg-[#273529]' : 'border-b border-[#29353c] last:border-0'}`}><span className={`font-bold ${i === 0 ? 'text-[#c5ff59]' : i < 3 ? 'text-[#c5ff59]' : 'text-[#a7b5bd]'}`}>{i + 1}</span><span className={i < 3 ? 'font-bold' : ''}>{name}</span><span className="text-right text-[13.068px] font-bold">{points} P</span></li>)}</ol>
-          <p className="mt-6 rounded-lg bg-[#222d35] px-3 py-3 text-center text-[13.068px] text-[#a7b5bd]">실제 지급된 누적 포인트 기준입니다</p>
+          {!rankingLoading&&!rankingError&&displayedRanking.length===0&&<p className="py-8 text-center text-[15.246px] text-[#a7b5bd]">아직 지급된 포인트 기록이 없습니다.</p>}<ol>{displayedRanking.map(([name, points], i) => <li key={name} className={`grid min-h-12 grid-cols-[40px_1fr_78px] items-center px-2 text-[15.246px] ${i === 0 ? '-mx-2 rounded-lg bg-[#273529]' : 'border-b border-[#29353c] last:border-0'}`}><span className={`font-bold ${i === 0 ? 'text-[#c5ff59]' : i < 3 ? 'text-[#c5ff59]' : 'text-[#a7b5bd]'}`}>{i + 1}</span><span className={i < 3 ? 'font-bold' : ''}>{name}{i===0&&<span className="ml-1" aria-label="1st">👑</span>}</span><span className="text-right text-[13.068px] font-bold">{points} P</span></li>)}</ol>
+          <p className="mt-6 rounded-lg bg-[#222d35] px-3 py-3 text-center text-[13.068px] text-[#a7b5bd]">{rankingPeriod==='monthly'?'이번 달 실제 지급된 포인트 기준입니다':'실제 지급된 누적 포인트 기준입니다'}</p>
         </section>
         <section className="rounded-2xl bg-[#223126] p-6"><h2 className="text-[15.246px] font-bold text-[#c5ff59]">예측은 가볍게, 분석은 꼼꼼하게</h2><p className="mt-3 text-[13.068px] leading-6 text-[#a7b5bd]">달력에서 날짜를 선택해 경기 일정을 확인하세요.<br />AI 승률은 경기 전 기록을 기반으로 한 참고 정보입니다.</p></section>
       </aside>

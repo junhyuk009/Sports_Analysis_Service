@@ -19,7 +19,7 @@ from starlette.responses import JSONResponse,FileResponse
 from starlette.staticfiles import StaticFiles
 from src.backend.main import app as backend
 from src.backend.prediction.api import app as model
-from prediction_ui_server import ui_data,refresh,recent_ui
+from prediction_ui_server import ui_data,refresh,recent_ui,monthly_ranking
 
 gateway=FastAPI()
 import psycopg
@@ -31,6 +31,7 @@ gateway.post('/ui/votes')(vote)
 gateway.post('/ui/votes/batch')(save_batch)
 gateway.get('/ui/data')(ui_data)
 gateway.get('/ui/recent')(recent_ui)
+gateway.get('/ui/monthly-ranking')(monthly_ranking)
 gateway.post('/ui/refresh')(refresh)
 gateway.mount('/model',model)
 

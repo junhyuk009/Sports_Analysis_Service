@@ -79,6 +79,18 @@ def recent_ui(home:str,away:str):
     except (requests.RequestException,ValueError,KeyError,TypeError):
         raise HTTPException(502,'경기 상세 기록을 불러오지 못했습니다. 잠시 후 새로고침해주세요.')
 
+@app.get('/api/ui/monthly-ranking')
+def monthly_ranking():
+    from src.backend.database.db import _get_database_url
+    now=datetime.now(ZoneInfo('Asia/Seoul'))
+    start=now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    end=start.replace(year=start.year+1,month=1) if start.month==12 else start.replace(month=start.month+1)
+    with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
+        rows=conn.execute('''SELECT u.nickname,SUM(p.amount) FROM point_history p
+            JOIN users u ON u.user_id=p.user_id WHERE p.created_at >= %s AND p.created_at < %s
+            GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7''',(start,end)).fetchall()
+    return {'month':start.strftime('%Y-%m'),'ranking':[[name,f'{int(points):,}'] for name,points in rows]}
+
 @app.post('/api/ui/refresh')
 def refresh():
     from src.backend.prediction.team_contract import fixture_window,api_key
