@@ -465,48 +465,49 @@ def render_history_panel(user_id: str | None):
 
         if not history_list:
             st.info("아직 질문 기록이 없어요.")
-            return
+        else:
+            items = history_list[:HISTORY_MAX_ITEMS]
+            total_pages = (len(items) + HISTORY_PAGE_SIZE - 1) // HISTORY_PAGE_SIZE
+            cur_page = max(1, min(st.session_state.ai_history_page, total_pages))
+            st.session_state.ai_history_page = cur_page
 
-        items = history_list[:HISTORY_MAX_ITEMS]
-        total_pages = (len(items) + HISTORY_PAGE_SIZE - 1) // HISTORY_PAGE_SIZE
-        cur_page = max(1, min(st.session_state.ai_history_page, total_pages))
-        st.session_state.ai_history_page = cur_page
+            start_idx = (cur_page - 1) * HISTORY_PAGE_SIZE
+            for offset, item in enumerate(items[start_idx : start_idx + HISTORY_PAGE_SIZE]):
+                q_text = item.get("question", "")
+                a_text = item.get("answer", "")
+                created_at = item.get("created_at") or ""
+                title_short = q_text if len(q_text) <= 22 else q_text[:22] + "..."
 
-        start_idx = (cur_page - 1) * HISTORY_PAGE_SIZE
-        for offset, item in enumerate(items[start_idx : start_idx + HISTORY_PAGE_SIZE]):
-            q_text = item.get("question", "")
-            a_text = item.get("answer", "")
-            created_at = item.get("created_at") or ""
-            title_short = q_text if len(q_text) <= 22 else q_text[:22] + "..."
-
-            if st.button(f"Q. {title_short}", key=f"open_hist_{start_idx + offset}", use_container_width=True):
-                st.session_state.ai_last_result = {
-                    "question": q_text,
-                    "team": None,
-                    "intent": "AI_SEARCH",
-                    "answer": a_text,
-                    "sources": [],
-                    "created_at": created_at,
-                }
-                st.rerun()
-            st.caption(f"{extract_summary(a_text)}  \n{created_at}")
-
-        if total_pages > 1:
-            st.divider()
-            p_prev, p_info, p_next = st.columns([1.2, 1, 1.2], vertical_alignment="center")
-            with p_prev:
-                if st.button("◀ 이전", key="hist_prev", use_container_width=True, disabled=cur_page <= 1):
-                    st.session_state.ai_history_page = cur_page - 1
+                if st.button(f"Q. {title_short}", key=f"open_hist_{start_idx + offset}", use_container_width=True):
+                    st.session_state.ai_last_result = {
+                        "question": q_text,
+                        "team": None,
+                        "intent": "AI_SEARCH",
+                        "answer": a_text,
+                        "sources": [],
+                        "created_at": created_at,
+                    }
                     st.rerun()
-            with p_info:
-                st.markdown(
-                    f"<div style='text-align:center; font-size:13px; color:#9aa4b2;'>{cur_page} / {total_pages}</div>",
-                    unsafe_allow_html=True,
-                )
-            with p_next:
-                if st.button("다음 ▶", key="hist_next", use_container_width=True, disabled=cur_page >= total_pages):
-                    st.session_state.ai_history_page = cur_page + 1
-                    st.rerun()
+                st.caption(f"{extract_summary(a_text)}  \n{created_at}")
+
+            if total_pages > 1:
+                st.divider()
+                p_prev, p_info, p_next = st.columns([1.2, 1, 1.2], vertical_alignment="center")
+                with p_prev:
+                    if st.button("◀ 이전", key="hist_prev", use_container_width=True, disabled=cur_page <= 1):
+                        st.session_state.ai_history_page = cur_page - 1
+                        st.rerun()
+                with p_info:
+                    st.markdown(
+                        f"<div style='text-align:center; font-size:13px; color:#9aa4b2;'>{cur_page} / {total_pages}</div>",
+                        unsafe_allow_html=True,
+                    )
+                with p_next:
+                    if st.button("다음 ▶", key="hist_next", use_container_width=True, disabled=cur_page >= total_pages):
+                        st.session_state.ai_history_page = cur_page + 1
+                        st.rerun()
+
+        st.caption("※ 기록은 최근 9개까지 보관되며, 10번째 질문부터 오래된 기록이 자동 삭제됩니다.")
 
 
 # ----------------------------------------------------------------------
