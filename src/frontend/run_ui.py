@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 if __name__ == '__main__':
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parents[2]  # 프로젝트 루트
     env = os.environ.copy()
     env['PYTHONPATH'] = os.pathsep.join([str(root), str(root / 'src/frontend'), env.get('PYTHONPATH', '')])
     raise SystemExit(subprocess.call([

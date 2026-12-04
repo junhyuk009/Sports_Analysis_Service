@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[2]  # 프로젝트 루트
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'src/frontend'))
 port=os.getenv('PORT','10000')
