@@ -7,7 +7,6 @@ __pycache__/
 *.md
 /docs
 /test
-/data
 .vote_session_secret
 
 # 예측 서비스 실행 중 생성되는 캐시와 백업
