@@ -301,7 +301,7 @@ async def live_matches():
     epl_matches = []
 
     for match in data:
-        if match.get('leagueName') == 'Premier League':
+        if match.get('leagueName') == 'Premier League' and match.get('countryName') == 'England':
             epl_matches.append(match.get('id'))
             break
 
