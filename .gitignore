@@ -4,3 +4,22 @@ __pycache__/
 .env
 .idea/
 .pytest_cache/
+<<<<<<< HEAD
+*.md
+/docs
+/test
+.vote_session_secret
+
+# 예측 서비스 실행 중 생성되는 캐시와 백업
+*.sqlite3
+*.sqlite3-*
+*.lock
+*.log
+src/backend/logic/prediction/artifacts/*previous*
+src/backend/logic/prediction/artifacts/features.csv
+!src/backend/logic/prediction/data/
+!src/backend/logic/prediction/data/combined/
+!src/backend/logic/prediction/data/combined/all_matches.csv
+!src/backend/logic/prediction/README.md
+=======
+>>>>>>> 7a6aa759aa68a7580a7cd6f0e71b407937c8b4c9
