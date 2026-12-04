@@ -24,6 +24,20 @@ st.markdown(
 MAX_QUESTION_LEN = 200
 HISTORY_PAGE_SIZE = 3
 HISTORY_MAX_ITEMS = 9
+# 2026-2027 시즌 EPL 비소속(강등) 구단 제외 목록 (DB teams 23개 중 20개만 노출)
+EXCLUDED_NON_EPL_TEAMS = {
+    "Burnley",
+    "Wolverhampton Wanderers",
+    "West Ham United",
+}
+EXPLICIT_SCOPE_KEYWORDS = (
+    "프리미어리그", "epl", "리그 전체", "전체 순위", "리그 순위",
+    "이번 주 빅매치", "이번주 빅매치", "우승 경쟁", "득점왕", "도움왕",
+    "레알 마드리드", "레알마드리드", "바르셀로나", "바르사", "바이에른", "뮌헨",
+    "psg", "유벤투스", "밀란", "인테르", "나폴리", "도르트문트",
+    "울버햄튼", "울버햄프턴", "웨스트햄", "레스터", "번리",
+    "아스날", "맨시티", "맨유", "토트넘", "스퍼스", "브라이튼", "에버튼", "풀햄", "선더랜드", "코벤트리",
+)
 SESSION_DEFAULTS = {
     "ai_question_input": "",
     "ai_pending_question": None,
@@ -53,11 +67,12 @@ SOURCE_LABEL_RULES = (
 # ----------------------------------------------------------------------
 # DB / API 헬퍼 함수
 # ----------------------------------------------------------------------
-# DB teams 테이블에서 EPL 팀 목록 조회
+# DB teams 테이블에서 2026-2027 EPL 20개 구단만 조회 (강등 3팀 제외)
 @st.cache_data(ttl=3600)
 def get_teams() -> list[dict]:
     try:
-        return select_teams()
+        rows = select_teams()
+        return [t for t in rows if t.get("team_name_en") not in EXCLUDED_NON_EPL_TEAMS]
     except Exception:
         return []
 
@@ -366,7 +381,22 @@ def process_pending_search(selected_team_name: str | None, user_id: str | None):
         st.session_state.ai_error_msg = err
     elif data:
         st.session_state.ai_error_msg = None
-        display_q = f"[{asked_team}] {asked_q}" if asked_team and asked_team not in asked_q else asked_q
+        q_low = asked_q.lower()
+        q_ns = q_low.replace(" ", "")
+        all_teams = get_teams()
+        has_explicit_scope = (
+            any(k in q_low for k in EXPLICIT_SCOPE_KEYWORDS)
+            or any(
+                (t.get("team_name_ko") and t["team_name_ko"].replace(" ", "") in q_ns)
+                or (t.get("team_name_en") and len(t["team_name_en"]) >= 4 and t["team_name_en"].lower().replace(" ", "") in q_ns)
+                for t in all_teams
+            )
+        )
+        display_q = (
+            f"[{asked_team}] {asked_q}"
+            if asked_team and not has_explicit_scope and asked_team not in asked_q
+            else asked_q
+        )
         result_item = {
             "question": display_q,
             "team": asked_team,

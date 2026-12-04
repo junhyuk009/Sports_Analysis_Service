@@ -430,10 +430,82 @@ def _get_pl_standings_raw() -> list:
     return _goal_get(f"/standings/{pl_id}", default=[]) if pl_id else []
 
 
+# 2026-2027 시즌 경기 결과만 필터링 (지난 시즌 2025-26 경기 결과 혼입 방지)
 @_ttl_cache(ttl_seconds=300)
 def _get_pl_results_raw() -> list:
     pl_id = get_premier_league_id()
-    return _goal_get(f"/results/league/{pl_id}", params={"limit": 200}, default=[]) if pl_id else []
+    if not pl_id:
+        return []
+    rows = _goal_get(f"/results/league/{pl_id}", params={"limit": 200}, default=[])
+    return [
+        m for m in rows
+        if str(m.get("kickoffUtc") or m.get("matchDate") or "")[:10] >= "2026-07-01"
+    ]
+
+
+# EPL 20개 구단 전체 기본 정보(감독/홈구장/창단연도) 병렬 캐싱 (1시간 TTL)
+@_ttl_cache(ttl_seconds=3600)
+def get_pl_all_team_infos() -> tuple:
+    catalog = get_pl_team_catalog()
+    if not catalog:
+        return ()
+
+    def _fetch_one(item):
+        tid, api_name = item
+        td = _goal_get(f"/teams/{tid}", default={}) or {}
+        coaches = [c.get("name") for c in (td.get("coaches") or []) if c.get("name")]
+        return {
+            "team": td.get("name") or api_name,
+            "coach": coaches if coaches else ["감독 정보 미등록"],
+            "founded": td.get("founded"),
+            "stadium": td.get("venueName"),
+            "city": td.get("venueCity"),
+            "capacity": td.get("venueCapacity"),
+        }
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        return tuple(executor.map(_fetch_one, catalog))
+
+
+_NON_EPL_CLUB_KEYWORDS = (
+    "레알 마드리드", "레알마드리드", "바르셀로나", "바르사", "바이에른", "뮌헨",
+    "파리 생제르맹", "psg", "유벤투스", "ac 밀란", "ac밀란", "인터 밀란", "인터밀란",
+    "인테르", "나폴리", "도르트문트", "아틀레티코", "세비야", "벤피카", "포르투",
+    "아약스", "셀틱", "인터 마이애미", "알 나스르", "알 힐랄",
+    "울버햄튼", "울버햄프턴", "웨스트햄", "레스터", "번리", "사우샘프턴",
+    "real madrid", "barcelona", "bayern", "juventus", "milan", "dortmund",
+    "atletico", "burnley", "west ham", "wolves", "wolverhampton", "leicester",
+)
+_LEAGUE_WIDE_KEYWORDS = (
+    "프리미어리그", "epl", "리그 전체", "전체 순위", "리그 순위",
+    "이번 주 빅매치", "이번주 빅매치", "우승 경쟁", "득점왕", "도움왕",
+)
+
+
+_GENERIC_EN_CLUB_WORDS = {"fc", "afc", "city", "united", "town", "albion", "hove", "forest", "hull"}
+
+
+# 질문 안에 이미 특정 구단명(EPL/비-EPL)이나 리그 전체 키워드가 명시되어 있는지 판별
+def query_has_explicit_scope(query_text: str) -> bool:
+    if not query_text:
+        return False
+    q_low = query_text.lower()
+    q_ns = _normalize_text(query_text).replace(" ", "")
+    if any(k in q_low for k in _LEAGUE_WIDE_KEYWORDS):
+        return True
+    if any(k in q_low for k in _NON_EPL_CLUB_KEYWORDS):
+        return True
+    for alias in _TEAM_ACRONYMS:
+        alias_ns = alias.replace(" ", "")
+        if len(alias_ns) >= 2 and alias_ns in q_ns:
+            return True
+    for en_raw, en_c, ko_c in _TEAM_INDEX:
+        if (ko_c and len(ko_c) >= 2 and ko_c in q_ns) or (en_c and len(en_c) >= 4 and en_c in q_ns):
+            return True
+        for tok in _normalize_text(en_raw).split():
+            if len(tok) >= 5 and tok not in _GENERIC_EN_CLUB_WORDS and tok in q_low:
+                return True
+    return False
 
 
 def get_pl_team_ids() -> set:
@@ -1150,20 +1222,27 @@ def fetch_player_personal_stats(player_name: str) -> Dict[str, Any]:
     }
 
 
-def fetch_team_info(team_name: str = "") -> Dict[str, Any]:
+def fetch_team_info(team_name: str = "", user_query: str = "") -> Dict[str, Any]:
     """구단 상세 정보 (감독, 홈구장, 수용인원, 연고지, 창단연도, 부상자 명단, 현재 순위)"""
-    # 팀명 없이 리그 전체 부상자 현황을 물은 경우
+    # 팀명 없이 리그 전체를 물은 경우 (부상자 현황 vs 20개 구단 감독·홈구장 전체)
     if not team_name:
-        all_p = get_pl_all_player_stats()
-        injured_by_team: Dict[str, List[str]] = {}
-        for p in all_p:
-            if p.get("injured"):
-                injured_by_team.setdefault(p["team"], []).append(p["player"])
+        if any(k in user_query.lower() for k in ("부상", "결장", "injured", "injury")):
+            all_p = get_pl_all_player_stats()
+            injured_by_team: Dict[str, List[str]] = {}
+            for p in all_p:
+                if p.get("injured"):
+                    injured_by_team.setdefault(p["team"], []).append(p["player"])
+            return {
+                "league": "Premier League",
+                "season": "2026-2027",
+                "total_injured": sum(len(v) for v in injured_by_team.values()),
+                "injured_by_team": injured_by_team,
+            }
         return {
             "league": "Premier League",
             "season": "2026-2027",
-            "total_injured": sum(len(v) for v in injured_by_team.values()),
-            "injured_by_team": injured_by_team,
+            "total_teams": len(get_pl_all_team_infos()),
+            "teams": list(get_pl_all_team_infos()),
         }
 
     t_info = resolve_pl_team(team_name)
@@ -1507,7 +1586,7 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
 
     # 구단 상세 정보 (감독, 홈구장, 창단연도, 부상자 명단, 현재 순위)
     elif intent == "TEAM_INFO":
-        real_data = fetch_team_info(team_name=team1)
+        real_data = fetch_team_info(team_name=team1, user_query=user_query)
         sys_prompt = (
             "너는 EPL 전문 해설위원이야. 제공된 [구단 상세 데이터(감독, 홈구장명·연고지·수용인원, 창단연도, 부상자 명단, 현재 순위)]를 바탕으로 "
             "사용자가 물어본 항목을 정확하고 친절하게 한국어로 답변해줘. 부상자 명단이 비어 있으면 현재 등록된 부상자가 없다고 안내해줘."
