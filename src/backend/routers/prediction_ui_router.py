@@ -37,7 +37,14 @@ def db_data():
 
 @prediction_ui_router.get('/api/ui/data')
 async def ui_data():
-    bundle.cache_clear();b=bundle();history=b['history'];names=sorted(set(history.home_team)|set(history.away_team))
+    b=bundle();history=b['history'];names=sorted(set(history.home_team)|set(history.away_team))
+    from src.backend.logic.league_logic import get_fixtures
+    from datetime import timedelta
+    today=datetime.now(ZoneInfo('Asia/Seoul')).date()
+    try:
+        await get_fixtures(date_from=today-timedelta(days=2),date_to=today+timedelta(days=14),refresh=False)
+    except (HTTPException,psycopg.Error):
+        pass  # Existing DB fixtures remain available when upstream refresh fails.
     db_ok=True
     try: fixtures,ranking,badges=db_data()
     except psycopg.Error:fixtures,ranking,badges=[],[],{};db_ok=False
@@ -90,3 +97,15 @@ def refresh():
 @prediction_ui_router.get('/')
 def index():
     return FileResponse(PREDICTION_UI_DIST/'index.html',headers={'Cache-Control':'no-store'})
+
+@prediction_ui_router.get('/api/ui/monthly-ranking')
+def monthly_ranking():
+    from src.backend.database.db import _get_database_url
+    now=datetime.now(ZoneInfo('Asia/Seoul'))
+    start=now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    end=start.replace(year=start.year+1,month=1) if start.month==12 else start.replace(month=start.month+1)
+    with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
+        rows=conn.execute('''SELECT u.nickname,SUM(p.amount) FROM point_history p
+            JOIN users u ON u.user_id=p.user_id WHERE p.created_at >= %s AND p.created_at < %s
+            GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7''',(start,end)).fetchall()
+    return {'month':start.strftime('%Y-%m'),'ranking':[[name,f'{int(points):,}'] for name,points in rows]}

@@ -4,7 +4,7 @@ import psycopg
 from fastapi import APIRouter, Header, HTTPException
 from src.backend.core.vote_token import identify
 from src.backend.logic.prediction.model_store import bundle
-from src.backend.logic.prediction.predictor import predict
+from src.backend.logic.prediction.prediction_cache import cached_predict as predict
 from src.backend.repositories.prediction_repository import settle_finished
 from src.backend.schemas.prediction_schema import Vote, VoteBatch
 from src.backend.services.goal_predict_service import canonical_team
@@ -36,7 +36,6 @@ def store_vote(c,user_id,body):
         raise HTTPException(409,'경기가 시작되었거나 참여할 수 없는 상태입니다.')
     if not c.execute('SELECT 1 FROM users WHERE user_id=%s',(user_id,)).fetchone():
         raise HTTPException(401,'등록된 사용자가 아닙니다. 다시 로그인해주세요.')
-    bundle.cache_clear()
     result=predict(bundle(),canonical_team(home),canonical_team(away),kickoff.astimezone(timezone.utc).date().isoformat())
     points=result['points'][LABELS[body.result]]
     if points is None:raise HTTPException(422,'해당 결과의 포인트를 계산할 수 없습니다.')

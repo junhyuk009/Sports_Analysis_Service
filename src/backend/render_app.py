@@ -19,7 +19,7 @@ from starlette.responses import JSONResponse,FileResponse
 from starlette.staticfiles import StaticFiles
 from src.backend.main import app as backend
 from src.backend.routers.prediction_model_router import prediction_model_app as model
-from src.backend.routers.prediction_ui_router import ui_data,refresh,recent_ui
+from src.backend.routers.prediction_ui_router import ui_data,refresh,recent_ui,monthly_ranking
 from src.backend.core.prediction_settings import PREDICTION_UI_DIST
 
 gateway=FastAPI()
@@ -32,6 +32,7 @@ gateway.post('/ui/votes')(vote)
 gateway.post('/ui/votes/batch')(save_batch)
 gateway.get('/ui/data')(ui_data)
 gateway.get('/ui/recent')(recent_ui)
+gateway.get('/ui/monthly-ranking')(monthly_ranking)
 gateway.post('/ui/refresh')(refresh)
 gateway.mount('/model',model)
 

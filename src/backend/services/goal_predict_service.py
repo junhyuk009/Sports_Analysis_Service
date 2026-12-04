@@ -12,6 +12,7 @@ from dotenv import load_dotenv                               # .env 읽기
 
 from src.backend.logic.prediction.predictor import build_features, outcome_display  # 기존 피처 계산식 재사용
 from src.backend.logic.prediction.model_store import PREDICTION_DIR
+from src.backend.logic.prediction.model_cache import load_model
 
 ROOT = PREDICTION_DIR                                        # 모델·학습데이터 폴더 (logic/prediction)
 EPL_ID = "cmr77dvkr005nrx06lp7rvp49"                       # GOAL API EPL 리그 ID
@@ -200,7 +201,7 @@ def _cached_prediction(home_id, away_id, home_name, away_name, match_date, model
     if not MODEL_PATH.exists():                               # 기존 모델 파일 확인
         raise FileNotFoundError(f"학습된 모델이 없습니다: {MODEL_PATH}")
 
-    bundle = joblib.load(MODEL_PATH)                           # 학습된 기존 모델 불러오기
+    bundle = load_model(MODEL_PATH)                           # 학습된 기존 모델 불러오기
     history = bundle["history"].copy()                        # 기존 학습 이력 가져오기
     features = bundle["features"]                             # 모델이 학습한 피처 순서
     if len(features) != 18:                                   # 기존 18개 모델인지 확인
@@ -228,7 +229,7 @@ def _cached_prediction(home_id, away_id, home_name, away_name, match_date, model
     from src.backend.logic.prediction.auto_update import update_model
     update_status = update_model(ROOT, combined)
     if update_status['updated']:
-        bundle = joblib.load(MODEL_PATH)
+        bundle = load_model(MODEL_PATH)
         combined = bundle['history']
     fixture = pd.DataFrame([{                                 # 예측 대상 경기 1개 생성
         "date": day, "home_team": home_name, "away_team": away_name

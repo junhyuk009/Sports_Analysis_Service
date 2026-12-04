@@ -4,7 +4,7 @@
    src/backend/routers/prediction_router.py        /api/v1/prediction (팀 백엔드 연동)
    src/backend/routers/prediction_model_router.py  /api/v1/model, /api/model (모델 직접 조회)
    src/backend/routers/prediction_vote_router.py   /api/ui/votes (사용자 투표 저장)
-   src/backend/routers/prediction_ui_router.py     /api/ui/data·recent·refresh, React 화면
+   src/backend/routers/prediction_ui_router.py     /api/ui/data·recent·refresh·monthly-ranking, React 화면
    src/backend/services/prediction_service.py      일정 정규화·예측 계산
    src/backend/services/goal_predict_service.py    Goal API 조회 + 모델 예측 파이프라인
    src/backend/logic/prediction/                   모델 학습·피처·자동 갱신 (artifacts/, data/ 포함)
@@ -17,6 +17,8 @@
    src/frontend/common/prediction_view.py          Streamlit 예측 화면(iframe)
    src/frontend/prediction-ui/                     React(Vite) 예측 화면 소스와 dist
    tests/prediction/                               예측 기능 테스트
+   src/backend/logic/prediction/model_cache.py      모델 파일 변경 시에만 재로딩
+   src/backend/logic/prediction/prediction_cache.py 동일 모델·경기·날짜 예측 결과 재사용
    테스트: python -m unittest discover -s tests -t .
 
 1. 저장소의 develop 브랜치를 최신으로 받습니다.

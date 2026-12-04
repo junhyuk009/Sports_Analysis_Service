@@ -13,12 +13,27 @@ def render_prediction():
         from urllib.parse import quote
         url=url.split('#')[0]+'#vote_token='+quote(issue_ticket(user['user_id']))
     # iframe은 부모 화면을 직접 이동할 수 없으므로 검증된 메시지를 부모가 처리합니다.
-    st.html('''<script>
+    st.html('''<style>
+    [data-testid="stElementContainer"]:has(iframe[title="AI prediction"]) { margin-top: -0.5cm; }
+    </style><script>
     (() => {
       const expectedOrigin = new URL(URL_VALUE, window.location.href).origin;
       if (window.__predictionTeamHandler) window.removeEventListener('message', window.__predictionTeamHandler);
       window.__predictionTeamHandler = (event) => {
-        if (event.origin !== expectedOrigin || event.data?.type !== 'prediction:team') return;
+        if (event.origin !== expectedOrigin) return;
+        if (event.data?.type === 'prediction:height') {
+          const height = Number(event.data.height);
+          if (!Number.isFinite(height) || height < 300 || height > 20000) return;
+          for (const frame of document.querySelectorAll('iframe')) {
+            if (frame.contentWindow !== event.source) continue;
+            frame.style.height = Math.ceil(height) + 'px';
+            frame.height = String(Math.ceil(height));
+            const container = frame.closest('[data-testid="stElementContainer"]');
+            if (container) container.style.height = 'auto';
+          }
+          return;
+        }
+        if (event.data?.type !== 'prediction:team') return;
         const teamId = event.data.teamId;
         if (typeof teamId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(teamId)) return;
         window.location.assign('/team?team_id=' + encodeURIComponent(teamId));
@@ -26,5 +41,4 @@ def render_prediction():
       window.addEventListener('message', window.__predictionTeamHandler);
     })();
     </script>'''.replace('URL_VALUE',json.dumps(url)),unsafe_allow_javascript=True)
-    st.iframe(url,height=1250)
-    st.link_button('승부 예측 화면 크게 열기',url)
+    st.iframe(url,height=1250,alt='AI prediction')
