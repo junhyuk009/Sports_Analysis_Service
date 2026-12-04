@@ -6,13 +6,14 @@ import streamlit as st
 import requests
 from common.header import show_header
 from common.style import hide_sidebar
+from src.backend.logic.dubbing_logic import show_highlight_dubbing
 
 PAGE_SIZE = 10
 
 # FastAPI 주소
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
-show_header() # 상단 바
+show_header(show_monitor=False) # 상단 바
 hide_sidebar() # 사이드바 숨김
 
 st.set_page_config(
@@ -113,7 +114,7 @@ with st.container(border=True):
 
 left, right = st.columns([2, 1], gap='large')
 with left:
-    tab_players, tab_stats = st.tabs(['선수단', '팀 기록'])
+    tab_players, dubbing_tab,tab_stats = st.tabs(['선수단', '하이라이트 더빙','팀 기록'])
 
     with tab_players:
         search_col, filter_col = st.columns([3, 1])
@@ -172,6 +173,12 @@ with left:
                     )
 
         st.caption(f"전체 {total_players}명 | {page} / {total_pages} 페이지")
+
+    with dubbing_tab:
+        show_highlight_dubbing(
+            team_name=team_name_en,
+            team_id=team_id
+        )
 
     with tab_stats:
         st.subheader("시즌 팀 기록")

@@ -41,4 +41,4 @@ def render_prediction():
       window.addEventListener('message', window.__predictionTeamHandler);
     })();
     </script>'''.replace('URL_VALUE',json.dumps(url)),unsafe_allow_javascript=True)
-    st.iframe(url,height=1250,alt='AI prediction')
+    st.iframe(url,height=1250)
