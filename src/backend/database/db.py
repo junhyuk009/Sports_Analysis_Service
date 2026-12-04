@@ -254,7 +254,7 @@ def save_matches(matches):
                 ]
             )
 
-        from src.backend.prediction.settlement import settle_finished
+        from src.backend.repositories.prediction_repository import settle_finished
         settle_finished(conn)
 
     return len(matches)

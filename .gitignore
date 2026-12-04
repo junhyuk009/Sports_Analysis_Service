@@ -7,7 +7,6 @@ __pycache__/
 *.md
 /docs
 /test
-/data
 .vote_session_secret
 
 # 예측 서비스 실행 중 생성되는 캐시와 백업
@@ -15,9 +14,9 @@ __pycache__/
 *.sqlite3-*
 *.lock
 *.log
-src/backend/prediction/artifacts/*previous*
-src/backend/prediction/artifacts/features.csv
-!src/backend/prediction/data/
-!src/backend/prediction/data/combined/
-!src/backend/prediction/data/combined/all_matches.csv
-!src/backend/prediction/README.md
+src/backend/logic/prediction/artifacts/*previous*
+src/backend/logic/prediction/artifacts/features.csv
+!src/backend/logic/prediction/data/
+!src/backend/logic/prediction/data/combined/
+!src/backend/logic/prediction/data/combined/all_matches.csv
+!src/backend/logic/prediction/README.md
