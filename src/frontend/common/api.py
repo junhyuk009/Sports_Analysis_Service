@@ -153,9 +153,9 @@ def show_match_card(match, show_date=False, highlight_team_id=None):
 # ----------------------------------------------------------------------
 # [추가] 실시간 중계 (백엔드 메모리 캐시를 읽기만 함 → 자주 불러도 Goal API 호출 없음)s
 # ----------------------------------------------------------------------
-@st.cache_data(ttl=15, show_spinner=False)
+@st.cache_data(ttl=5, show_spinner=False)
 def _call_live(path):
-    """실시간용: 15초만 저장 (화면이 15초마다 새로고침되므로 항상 최신)"""
+    """실시간용: 5초만 저장 (화면이 15초마다 새로고침되므로 항상 최신)"""
     return _plain_get(path)
 
 

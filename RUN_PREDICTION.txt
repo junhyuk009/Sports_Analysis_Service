@@ -1,5 +1,24 @@
 다른 PC에서 AI 승부 예측 실행하기
 
+[승부 예측 파일 위치]
+   src/backend/routers/prediction_router.py        /api/v1/prediction (팀 백엔드 연동)
+   src/backend/routers/prediction_model_router.py  /api/v1/model, /api/model (모델 직접 조회)
+   src/backend/routers/prediction_vote_router.py   /api/ui/votes (사용자 투표 저장)
+   src/backend/routers/prediction_ui_router.py     /api/ui/data·recent·refresh, React 화면
+   src/backend/services/prediction_service.py      일정 정규화·예측 계산
+   src/backend/services/goal_predict_service.py    Goal API 조회 + 모델 예측 파이프라인
+   src/backend/logic/prediction/                   모델 학습·피처·자동 갱신 (artifacts/, data/ 포함)
+   src/backend/repositories/prediction_repository.py  종료 경기 정산
+   src/backend/schemas/prediction_schema.py        요청 스키마
+   src/backend/core/prediction_settings.py         .env 로드·경로 상수
+   src/backend/core/vote_token.py                  로그인 투표 토큰
+   src/backend/core/exceptions.py, request_cache.py   DB 오류 응답, API 캐시
+   src/backend/database/migrate_prediction_points.py  기존 투표 점수 이전
+   src/frontend/common/prediction_view.py          Streamlit 예측 화면(iframe)
+   src/frontend/prediction-ui/                     React(Vite) 예측 화면 소스와 dist
+   tests/prediction/                               예측 기능 테스트
+   테스트: python -m unittest discover -s tests -t .
+
 1. 저장소의 develop 브랜치를 최신으로 받습니다.
    git switch develop
    git pull origin develop
@@ -14,7 +33,7 @@
 
 4. 기존 predictions.points_earned와 is_settled를 사용하므로 새 컬럼은 필요 없습니다.
    이전 버전에서 expected_points에 투표 점수를 저장했다면 한 번 실행합니다.
-   python migrate_prediction_points.py
+   python -m src.backend.database.migrate_prediction_points
    해당 컬럼이 없는 DB에서는 아무것도 변경하지 않습니다.
    새 빈 DB의 전체 테이블/팀 데이터 초기화는 별도로 진행해야 합니다.
 
@@ -26,11 +45,11 @@
    예측 화면 직접 확인: http://127.0.0.1:8000/prediction
    직접 접속은 로그인 투표 토큰이 없으므로 저장하려면 Streamlit에서 로그인하세요.
 
-prediction-ui/dist의 index.html과 assets를 함께 Git에 포함했습니다.
+src/frontend/prediction-ui/dist의 index.html과 assets를 함께 Git에 포함했습니다.
 다른 PC에서는 Node.js 설치나 UI 빌드가 필요 없습니다.
 UI 소스를 수정하는 개발자만 다음 명령으로 다시 빌드하고 dist 변경도 커밋합니다.
-   npm --prefix prediction-ui ci
-   npm --prefix prediction-ui run build
+   npm --prefix src/frontend/prediction-ui ci
+   npm --prefix src/frontend/prediction-ui run build
 
 최근 경기 승무패와 평균 득실점은 Goal API의 최신 EPL 종료 경기 최대 5개 기준입니다.
 왼쪽이 오래된 경기, 오른쪽이 최신 경기입니다. 컵대회는 포함하지 않습니다.

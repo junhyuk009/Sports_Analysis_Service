@@ -3,7 +3,7 @@ from datetime import datetime,timedelta,timezone
 from unittest.mock import patch, Mock
 from fastapi.testclient import TestClient
 from src.backend.main import app
-from .team_contract import normalize_fixture, calculate
+from src.backend.services.prediction_service import normalize_fixture, calculate
 
 
 class ContractTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class ContractTests(unittest.TestCase):
         self.assertIsNone(normalize_fixture(row))
 
     def test_empty_two_day_period(self):
-        with patch('src.backend.prediction.team_contract.api_key',return_value='test'),patch('src.backend.prediction.team_contract.fixture_window',return_value=[]):
+        with patch('src.backend.services.prediction_service.api_key',return_value='test'),patch('src.backend.services.prediction_service.fixture_window',return_value=[]):
             r=TestClient(app).get('/api/v1/prediction/matches')
         self.assertEqual(r.status_code,200)
         self.assertEqual(r.json()['matches'],[])
@@ -38,8 +38,8 @@ class ContractTests(unittest.TestCase):
         response=Mock();response.json.return_value={'data':row}
         calculate.cache_clear()
         try:
-            with patch('src.backend.prediction.team_contract.requests.get',return_value=response),patch(
-                'src.backend.prediction.team_contract.goal.predict_with_goal_api',return_value={
+            with patch('src.backend.services.prediction_service.requests.get',return_value=response),patch(
+                'src.backend.services.prediction_service.goal.predict_with_goal_api',return_value={
                     'probabilities':{'home_win':.2,'draw':.3,'away_win':.5},'training_update':{'updated':False}}):
                 result=calculate('test','inverse-test',1,1)
             self.assertEqual(result['reward_points'],{'HOME_WIN':50,'DRAW':33,'AWAY_WIN':20})

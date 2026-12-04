@@ -21,7 +21,7 @@ from src.backend.schemas.ai_search_schema import (
     SearchHistoryItem,
     SearchHistoryListResponse
 )
-from src.backend.services.ai_search import process_ai_search, query_has_explicit_scope
+from src.backend.services.ai_search import process_ai_search
 
 # 라우터 생성
 ai_search_router = APIRouter(
@@ -45,7 +45,7 @@ def load_sql(filename: str) -> str:
         return file.read()
 
 
-# DB에 질의응답 기록 저장 (동일 질문 중복 방지 + insert_search_history.sql + delete_old_search_history.sql)
+# DB에 질의응답 기록 저장 (insert_search_history.sql + delete_old_search_history.sql 자동 정리)
 def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
     db_url = _get_database_url()
     if not psycopg or not db_url or not user_id:
@@ -54,11 +54,6 @@ def save_search_history_to_db(user_id: str, question: str, answer: str) -> None:
         insert_sql = load_sql("insert_search_history.sql")
         prune_sql = load_sql("delete_old_search_history.sql")
         with psycopg.connect(db_url) as conn:
-            # 동일 질문 반복 시 9칸 제한이 다른 옛날 질문을 밀어내지 않도록 기존 동일 질문 먼저 제거
-            conn.execute(
-                "DELETE FROM search_history WHERE user_id = %s AND question = %s;",
-                (user_id, question),
-            )
             conn.execute(insert_sql, (user_id, question, answer))
             conn.execute(prune_sql, (user_id, user_id))
     except Exception as e:
@@ -132,21 +127,19 @@ def ask_ai(request: AISearchRequest):
             detail="질문 내용을 입력해주세요."
         )
 
-    # 질문 안에 다른 구단명이나 리그 전체 키워드가 이미 명시돼 있으면 드롭다운 팀 컨텍스트로 덮어쓰지 않음
+    # 팀 컨텍스트가 선택되어 있으면 질문에 팀 맥락 보강
     team_clean = (request.team or "").strip()
-    use_team_ctx = bool(team_clean) and not query_has_explicit_scope(query_text)
-    effective_query = f"[{team_clean}] {query_text}" if use_team_ctx else query_text
+    effective_query = f"[{team_clean}] {query_text}" if team_clean else query_text
+    # 기록 저장용 질문: 질문 안에 선택한 팀명이 이미 없으면 [팀명] 접두어 추가 (타 팀 동일 질문 구분)
     history_question = (
         f"[{team_clean}] {query_text}"
-        if use_team_ctx and team_clean not in query_text
+        if team_clean and team_clean not in query_text
         else query_text
     )
 
     # AI 검색 엔진 실행
     try:
         result = process_ai_search(effective_query)
-    except HTTPException:
-        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

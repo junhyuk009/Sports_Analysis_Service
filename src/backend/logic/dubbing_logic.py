@@ -8,6 +8,11 @@ import yt_dlp
 API_BASE = os.getenv('API_BASE_URL', 'http://127.0.0.1:8000').rstrip('/')
 LANGUAGES = {'한국어': 'ko', '영어': 'en', '일본어': 'ja', '스페인어': 'es'}
 
+st.set_page_config(
+    page_title='test',
+    layout='wide'
+)
+
 def send_request(method, path, **kwargs):
     """모든 HTTP 함수는 (응답 JSON, 오류 문자열 또는 None)을 반환합니다."""
     timeout = kwargs.pop('timeout', (3, 15))
@@ -23,12 +28,14 @@ def send_request(method, path, **kwargs):
     except ValueError:
         return None, '서버 응답을 JSON으로 읽지 못했습니다.'
 
+
 @st.cache_data(ttl=3600)
 def get_current_pl_teams():
     result, error = send_request(requests.get, '/api/v1/team')
     if error:
         raise RuntimeError(error)
     return result
+
 
 @st.cache_data(ttl=900, show_spinner=False)
 def search_team_highlights(team_name, count=3):
@@ -50,6 +57,7 @@ def search_team_highlights(team_name, count=3):
         for v in (result or {}).get('entries', [])
         if isinstance(v, dict) and v.get('id')
     ]
+
 
 def request_dubbing(video_url, target_language):
     return send_request(
@@ -97,7 +105,8 @@ def _failure_message(progress):
         detail = detail.get('errorMessage')
     return progress.get('failureReason') or detail or '상세 오류 정보가 없습니다.'
 
-
+@st.fragment
+# 더빙 영역 위젯을 조작할 때 team.py 전체를 다시 실행하지 않게 합니다.
 def show_highlight_dubbing(team_name, team_id):
     prefix = f'highlight_{team_id}'
     state_key = f'{prefix}_state'
@@ -107,7 +116,7 @@ def show_highlight_dubbing(team_name, team_id):
         st.session_state[state_key] = {
             'videos': [], 'selected': 0, 'selection': None,
             'project_seq': None, 'progress': None, 'result_url': None,
-            'error': None, 'notice': None, 'response': None
+            'error': None, 'notice': None,
         }
     state = st.session_state[state_key]
 
@@ -158,30 +167,20 @@ def show_highlight_dubbing(team_name, team_id):
 
     with right:
         st.markdown('**더빙 설정**')
-        language_name = st.selectbox(
-            '더빙 언어',
-            list(LANGUAGES),
-            key=f'{prefix}_language'
-        )
+        language_name = st.selectbox('더빙 언어', list(LANGUAGES), key=f'{prefix}_language')
         target_language = LANGUAGES[language_name]
         selection = (selected_video['url'], target_language)
 
         # 위젯을 만들기 전에 상태 초기화
         if state['selection'] != selection:
             state.update({
-                'selection': selection,
-                'project_seq': None,
-                'progress': None,
-                'result_url': None,
-                'error': None,
-                'notice': None,
+                'selection': selection, 'project_seq': None,
+                'progress': None, 'result_url': None,
+                'error': None, 'notice': None,
             })
             st.session_state[checkbox_key] = False
 
-        checked = st.checkbox(
-            f'선택한 영상을 {language_name}로 더빙하겠습니다.',
-            key=checkbox_key
-        )
+        checked = st.checkbox('선택한 영상을 더빙하겠습니다.', key=checkbox_key)
 
         # 영상 선택마다 DB를 호출하지 않고, 더빙 요청 시 한 번만 조회합니다.
         if state['project_seq'] is None and not state['result_url']:
@@ -205,73 +204,65 @@ def show_highlight_dubbing(team_name, team_id):
                     if not state['result_url'] and state['project_seq'] is None:
                         state['error'] = '기존 더빙 기록에 영상 URL이나 프로젝트 번호가 없습니다.'
                 else:
-                    with st.spinner('더빙 요청 중... ', show_time=True):
+                    with st.spinner('더빙 요청 중... (FastAPI 응답 대기)', show_time=True):
                         result, error = request_dubbing(*selection)
-                    state['response'] = result
                     if error:
                         state['error'] = f'더빙 요청 실패: {error}'
-                    elif isinstance(result, dict):
+                    elif not isinstance(result, dict):
+                        state['error'] = '더빙 요청 응답이 올바르지 않습니다.'
+                    else:
                         seq = _valid_project_seq(result.get('projectSeq'))
-
-                        if seq is not None:
+                        if seq is None:
+                            state['error'] = 'FastAPI 응답에 유효한 projectSeq가 없습니다.'
+                        else:
                             state['project_seq'] = seq
                             state['progress'] = None
-                            state['notice'] = f'더빙 요청 접수 완료 · {seq}'
-                        else:
-                            state['error'] = 'projectSeq가 없습니다.'
-                    else:
-                        state['error'] = '더빙 요청 응답 형식 오류'
+                            state['notice'] = f'더빙 요청 접수 완료 · Project Seq: {seq}'
 
         seq = _valid_project_seq(state['project_seq'])
-        st.divider()
-        st.markdown('**더빙 진행 상황**')
+        if seq is not None and not state['result_url']:
+            st.divider()
+            st.markdown('**더빙 진행 상황**')
+            st.caption(f'Project Seq: {seq}')
 
-        if st.button('진행 상황 확인', key=f'{prefix}_progress', use_container_width=True):
-            progress, error = get_dubbing_progress(seq)
-            if error:
-                state['error'] = f'진행률 조회 실패: {error}'
-                state['progress'] = None
-            elif isinstance(progress, dict):
-                state['progress'] = progress
-                state['error'] = None
-                state['notice'] = '진행 상황 조회 완료'
+            if st.button('진행 상황 확인', key=f'{prefix}_progress', use_container_width=True):
+                progress, error = get_dubbing_progress(seq)
+                if error:
+                    state['error'] = f'진행률 조회 실패: {error}'
+                elif isinstance(progress, dict):
+                    state['progress'] = progress
+                    state['error'] = None
+                else:
+                    state['error'] = '진행률 응답 형식이 올바르지 않습니다.'
 
+            progress = state['progress']
+            failed = False
+            if isinstance(progress, dict):
+                try:
+                    percent = max(0, min(100, float(progress.get('progress') or 0)))
+                except (ValueError, TypeError):
+                    percent = 0
+                st.progress(int(percent), text=f'더빙 진행률: {percent:g}%')
+                failed = bool(progress.get('hasFailed'))
+                if failed:
+                    st.error(f'더빙 실패: {_failure_message(progress)}')
+                elif progress.get('progressReason') == 'Completed':
+                    st.success('더빙 처리 완료')
+                else:
+                    st.info(f"현재 상태: {progress.get('progressReason') or '진행 중'}")
             else:
-                state['error'] = '진행률 응답 형식이 올바르지 않습니다.'
+                st.caption('진행 상황 확인 버튼을 누르면 최신 상태를 조회합니다.')
 
-        progress = state['progress']
-        failed = False
-        if isinstance(progress, dict):
-            try:
-                percent = max(0, min(100, float(progress.get('progress') or 0)))
-            except (ValueError, TypeError):
-                percent = 0
-            st.progress(int(percent), text=f'더빙 진행률: {percent:g}%')
-            failed = bool(progress.get('hasFailed'))
-            if failed:
-                st.error(f'더빙 실패: {_failure_message(progress)}')
-            elif progress.get('progressReason') == 'Completed':
-                st.success('더빙 처리 완료')
-            else:
-                st.info(f"현재 상태: {progress.get('progressReason') or '진행 중'}")
-        else:
-            st.caption('진행 상황 확인 버튼을 누르면 최신 상태를 조회합니다.')
-
-        if not failed and st.button(
-                '더빙 결과 확인',
-                key=f'{prefix}_result',
-                use_container_width=True,
-                disabled=seq is None
-        ):
-            result, error = get_dubbing_result(seq)
-            if error:
-                state['error'] = f'결과 조회 실패: {error}'
-            elif isinstance(result, dict) and result.get('videoUrl'):
-                state['result_url'] = result['videoUrl']
-                state['notice'] = '더빙 영상 준비 완료'
-                state['error'] = None
-            else:
-                state['notice'] = '아직 결과 영상이 준비되지 않았습니다.'
+            if not failed and st.button('더빙 결과 확인', key=f'{prefix}_result', use_container_width=True):
+                result, error = get_dubbing_result(seq)
+                if error:
+                    state['error'] = f'결과 조회 실패: {error}'
+                elif isinstance(result, dict) and result.get('videoUrl'):
+                    state['result_url'] = result['videoUrl']
+                    state['notice'] = '더빙 영상 준비 완료'
+                    state['error'] = None
+                else:
+                    state['notice'] = '아직 결과 영상이 준비되지 않았습니다.'
 
         if state['error']:
             st.error(state['error'])
@@ -282,7 +273,6 @@ def show_highlight_dubbing(team_name, team_id):
 
     with player.container():
         st.video(state['result_url'] or selected_video['url'])
-
 
 
 

@@ -18,20 +18,20 @@ from starlette.routing import Mount,Route
 from starlette.responses import JSONResponse,FileResponse
 from starlette.staticfiles import StaticFiles
 from src.backend.main import app as backend
-from src.backend.prediction.api import app as model
-from prediction_ui_server import ui_data,refresh,recent_ui,monthly_ranking
+from src.backend.routers.prediction_model_router import prediction_model_app as model
+from src.backend.routers.prediction_ui_router import ui_data,refresh,recent_ui
+from src.backend.core.prediction_settings import PREDICTION_UI_DIST
 
 gateway=FastAPI()
 import psycopg
-from src.backend.prediction.errors import database_error
+from src.backend.core.exceptions import database_error
 gateway.add_exception_handler(psycopg.Error, database_error)
-from src.backend.prediction.voting import saved_votes,vote,save_batch
+from src.backend.routers.prediction_vote_router import saved_votes,vote,save_batch
 gateway.get('/ui/votes')(saved_votes)
 gateway.post('/ui/votes')(vote)
 gateway.post('/ui/votes/batch')(save_batch)
 gateway.get('/ui/data')(ui_data)
 gateway.get('/ui/recent')(recent_ui)
-gateway.get('/ui/monthly-ranking')(monthly_ranking)
 gateway.post('/ui/refresh')(refresh)
 gateway.mount('/model',model)
 
@@ -39,12 +39,12 @@ async def health(request):
     return JSONResponse({'status':'ready'})
 
 async def prediction(request):
-    return FileResponse(ROOT/'prediction-ui/dist/index.html',headers={'Cache-Control':'no-store'})
+    return FileResponse(PREDICTION_UI_DIST/'index.html',headers={'Cache-Control':'no-store'})
 
 app=st.App(ROOT/'src/frontend/app.py',routes=[
     Route('/healthz',health),
     Mount('/backend',backend),
     Mount('/api',gateway),
-    Mount('/prediction-assets',StaticFiles(directory=ROOT/'prediction-ui/dist')),
+    Mount('/prediction-assets',StaticFiles(directory=PREDICTION_UI_DIST)),
     Route('/prediction',prediction),
 ])

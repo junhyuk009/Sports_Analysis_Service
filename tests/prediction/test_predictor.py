@@ -7,9 +7,10 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from . import api
-from .make_demo import generate
-from .predictor import build_features, load_data, predict, train, validate_optional, outcome_display
+from src.backend.logic.prediction import model_store
+from src.backend.routers import prediction_model_router as api
+from src.backend.logic.prediction.make_demo import generate
+from src.backend.logic.prediction.predictor import build_features, load_data, predict, train, validate_optional, outcome_display
 
 
 class PredictorTests(unittest.TestCase):
@@ -101,18 +102,18 @@ class PredictorTests(unittest.TestCase):
             self.assertIn('points', result)
             for args in [('Arsenal','Arsenal','2027-01-01'), ('Unknown','Chelsea','2027-01-01'), ('Arsenal','Chelsea','2023-01-01')]:
                 with self.assertRaises(ValueError): predict(bundle, *args)
-            old = api.MODEL
+            old = model_store.MODEL
             try:
-                api.MODEL = Path(tmp)/'artifacts/model.joblib'; api.bundle.cache_clear()
+                model_store.MODEL = Path(tmp)/'artifacts/model.joblib'; model_store.bundle.cache_clear()
                 client = TestClient(api.app)
                 self.assertEqual(client.get('/teams').status_code, 200)
                 self.assertEqual(client.get('/metrics').status_code, 200)
                 self.assertEqual(client.post('/predict', json={'home_team':'Arsenal','away_team':'Chelsea','date':'2027-01-01'}).status_code, 200)
                 self.assertEqual(client.post('/predict', json={'home_team':'Unknown','away_team':'Chelsea','date':'2027-01-01'}).status_code, 422)
-                api.MODEL = Path(tmp)/'missing.joblib'; api.bundle.cache_clear()
+                model_store.MODEL = Path(tmp)/'missing.joblib'; model_store.bundle.cache_clear()
                 self.assertEqual(client.get('/teams').status_code, 503)
             finally:
-                api.MODEL = old; api.bundle.cache_clear()
+                model_store.MODEL = old; model_store.bundle.cache_clear()
 
     def test_bad_data(self):
         with tempfile.TemporaryDirectory() as tmp:

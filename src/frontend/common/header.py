@@ -5,7 +5,7 @@ from common.session import (
     logout_user
 )
 
-def show_header(show_monitor=True):
+def show_header():
 
     cols = st.columns(
         [3.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2.5]
@@ -57,8 +57,7 @@ def show_header(show_monitor=True):
             timer_col, logout_col = st.columns([1, 1.5])
 
             with timer_col:
-                if show_monitor:
-                    show_activity_monitor()
+                show_activity_monitor()
 
             with logout_col:
                 if st.button("로그아웃", key="header_logout"):

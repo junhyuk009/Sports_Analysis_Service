@@ -1,4 +1,5 @@
 import streamlit as st
+
 from src.backend.logic.dubbing_logic import (
     get_current_pl_teams,
     show_highlight_dubbing
@@ -6,7 +7,7 @@ from src.backend.logic.dubbing_logic import (
 from common.header import show_header
 from common.style import hide_sidebar
 
-show_header(show_monitor=False)
+show_header()
 hide_sidebar()
 
 st.title("하이라이트 더빙")

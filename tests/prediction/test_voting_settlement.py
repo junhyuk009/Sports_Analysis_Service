@@ -8,14 +8,15 @@ import unittest
 from uuid import uuid4
 from unittest.mock import patch
 import psycopg
-from .settlement import settle_finished
-from .voting import Vote, store_vote
+from src.backend.repositories.prediction_repository import settle_finished
+from src.backend.schemas.prediction_schema import Vote
+from src.backend.routers.prediction_vote_router import store_vote
 
 
 @unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'Set TEST_DATABASE_URL for Postgres integration tests')
 class VotingSettlementTest(unittest.TestCase):
     def test_saved_points_and_atomic_payment(self):
-        sql_dir = Path(__file__).resolve().parents[1] / 'database/sql'
+        sql_dir = Path(__file__).resolve().parents[2] / 'src/backend/database/sql'
         with psycopg.connect(os.environ['TEST_DATABASE_URL'], connect_timeout=10) as conn:
             with conn.transaction(force_rollback=True):
                 for table in ('users', 'matches', 'predictions', 'point_history'):
@@ -32,7 +33,7 @@ class VotingSettlementTest(unittest.TestCase):
                 conn.execute('CREATE TEMP TABLE teams(team_id varchar PRIMARY KEY,team_name_en varchar)')
                 conn.execute("INSERT INTO teams VALUES('h','Arsenal'),('a','Chelsea')")
                 conn.execute("UPDATE matches SET home_team_id='h',away_team_id='a'")
-                with patch('src.backend.prediction.voting.bundle'), patch('src.backend.prediction.voting.predict', return_value={'points':{'home_win':37,'draw':28,'away_win':22}}):
+                with patch('src.backend.routers.prediction_vote_router.bundle'), patch('src.backend.routers.prediction_vote_router.predict', return_value={'points':{'home_win':37,'draw':28,'away_win':22}}):
                     store_vote(conn,user,Vote(match_id='pending',result='DRAW'))
                 self.assertEqual(conn.execute("SELECT predicted_result,points_earned FROM predictions WHERE match_external_id='pending'").fetchone(), ('DRAW',28))
 
@@ -45,7 +46,7 @@ class VotingSettlementTest(unittest.TestCase):
                 self.assertEqual(conn.execute('SELECT COUNT(*) FROM predictions WHERE is_settled').fetchone()[0],0)
                 conn.execute('ALTER TABLE point_history DROP CONSTRAINT test_reject')
 
-                with patch('src.backend.prediction.voting.predict', side_effect=AssertionError('Settlement must not call model')):
+                with patch('src.backend.routers.prediction_vote_router.predict', side_effect=AssertionError('Settlement must not call model')):
                     settle_finished(conn)
                     settle_finished(conn)
                 results={m:(p,s) for m,p,s in conn.execute('SELECT match_external_id,points_earned,is_settled FROM predictions')}
