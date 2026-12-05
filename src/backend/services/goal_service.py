@@ -290,22 +290,10 @@ async def league_fixtures(date_from: str, date_to: str, team_ids: list | None = 
     print(f'[일정] 팀별 조회 성공: 팀 {len(team_ids)}개, {len(matches)}경기')
     return list(matches.values())
 
-# 실시간 경기 ID 추출
+# 실시간 경기 ID 추출 (EPL leagueId 로 직접 조회해 전 세계 100경기 제한 잘림 및 타국 리그 혼입 방지)
 async def live_matches():
-    result = await goal_call(
-        'GET',
-        f'/fixtures/live'
-    )
-    data = result.get('data', [])
-
-    epl_matches = []
-
-    for match in data:
-        if match.get('leagueName') == 'Premier League' and match.get('countryName') == 'England':
-            epl_matches.append(match.get('id'))
-            break
-
-    return epl_matches
+    data = await epl_live_fixtures()
+    return [match.get('id') for match in data if match.get('id')]
 
 # 경기 실시간 이벤트
 async def live_data():
