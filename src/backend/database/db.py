@@ -42,17 +42,17 @@ def initialize_db():
     if not DATABASE_URL:
         raise ValueError("DATABASE_URL을 확인해주세요.")
 
-    execute_sql("create_users.sql")
-    execute_sql("create_teams.sql")
-    execute_sql("create_players.sql")
-    execute_sql("create_predictions.sql")
-    execute_sql("create_point_history.sql")
-    execute_sql("create_matches.sql")
-    execute_sql("create_dubbing.sql")
-    execute_sql("create_search_history.sql")
-    execute_sql("create_indexes.sql")
-    execute_sql("create_match_player_stats.sql")  # [추가] 경기별 선수 기록
-    execute_sql("create_team_cheer_info.sql")
+    # execute_sql("create_users.sql")
+    # execute_sql("create_teams.sql")
+    # execute_sql("create_players.sql")
+    # execute_sql("create_predictions.sql")
+    # execute_sql("create_point_history.sql")
+    # execute_sql("create_matches.sql")
+    # execute_sql("create_dubbing.sql")
+    # execute_sql("create_search_history.sql")
+    # execute_sql("create_indexes.sql")
+    # execute_sql("create_match_player_stats.sql")  # [추가] 경기별 선수 기록
+    # execute_sql("create_team_cheer_info.sql")
     execute_sql("insert_team_cheer_info.sql")
 
     print("모든 DB 테이블 생성 완료!")
@@ -270,4 +270,4 @@ def select_players_for_ranking():
 
 if __name__ == "__main__":
     initialize_db()
-    save_players()
+    # save_players()
