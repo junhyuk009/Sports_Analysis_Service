@@ -49,6 +49,10 @@ def show_header(show_monitor=True):
         st.warning(f"헤더 CSS 파일을 찾을 수 없습니다: {CSS_PATH}")
 
     persist_login()
+    # Browsers reopen the previous URL after the local server restarts.
+    # Require a login or an explicitly selected guest session before rendering it.
+    if not st.session_state.get('login_user') and not st.session_state.get('guest'):
+        st.switch_page('app.py')
 
     cols = st.columns(
         [3.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2.5]

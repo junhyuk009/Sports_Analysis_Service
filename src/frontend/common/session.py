@@ -1,5 +1,6 @@
 # 세션(비활동시간)만료 - 자동 로그아웃
 import time
+import secrets
 import streamlit as st
 
 
@@ -8,6 +9,12 @@ SESSION_TIMEOUT = 600
 
 # 로그아웃 전 경고 기준 (초)
 WARNING_TIME = 60
+
+
+@st.cache_resource
+def login_server_instance():
+    """A fresh UI process must not restore cookies from a previous run."""
+    return secrets.token_urlsafe(24)
 
 def clear_login_cookie():
     st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
@@ -20,6 +27,10 @@ def restore_login():
         return False
     token=st.context.cookies.get('football_login')
     if not token:return False
+    instance, separator, token = token.partition(':')
+    if not separator or instance != login_server_instance():
+        clear_login_cookie()
+        return False
     from src.backend.core.vote_token import identify
     from src.backend.database.db import _get_database_url
     from fastapi import HTTPException
@@ -46,7 +57,7 @@ def persist_login():
     if not user:return
     from src.backend.core.vote_token import issue_ticket
     import json
-    token=json.dumps(issue_ticket(user['user_id']))
+    token=json.dumps(login_server_instance()+':'+issue_ticket(user['user_id']))
     st.html("""<script>document.cookie='football_login='+TOKEN+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');</script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
 
 
