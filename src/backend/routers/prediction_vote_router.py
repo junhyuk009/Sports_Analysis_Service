@@ -25,8 +25,8 @@ def saved_votes(authorization:str|None=Header(default=None)):
     user_id=identify(authorization)
     with connect() as c:
         settle_finished(c)
-        rows=c.execute('SELECT match_external_id,predicted_result,points_earned,is_settled FROM predictions WHERE user_id=%s',(user_id,)).fetchall()
-    return {'votes':{mid:{'result':result,'points':points,'isSettled':settled} for mid,result,points,settled in rows}}
+        rows=c.execute('SELECT match_external_id,predicted_result,points_earned,is_settled,is_correct FROM predictions WHERE user_id=%s',(user_id,)).fetchall()
+    return {'votes':{mid:{'result':result,'points':points,'isSettled':settled,'isCorrect':correct} for mid,result,points,settled,correct in rows}}
 
 def store_vote(c,user_id,body):
     row=c.execute('SELECT m.match_id,m.league_id,h.team_name_en,a.team_name_en,m.match_datetime,m.status FROM matches m JOIN teams h ON h.team_id=m.home_team_id JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_id=%s FOR UPDATE OF m',(body.match_id,)).fetchone()

@@ -20,6 +20,12 @@ from common.myteam_data import (
 show_header()
 hide_sidebar()
 
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide"
+)
+
 nickname = st.session_state.get("nickname")
 
 # 로그인 상태 확인
@@ -395,12 +401,14 @@ def show_live_matches():
                             f"**{match.get('awayTeam') or '정보 없음'}**"
                         )
 
-                    if st.button(
-                        "라이브 페이지 이동",
-                        key=f"live_{match.get('fixtureId')}",
-                        use_container_width=True
-                    ):
-                        st.switch_page("pages/live.py")
+        # 경기 유무와 관계없이 항상 표시
+        if st.button(
+            "실시간 중계 페이지 이동",
+            key="go_live_page",
+            use_container_width=True
+        ):
+            st.switch_page("pages/live.py")
+
 
 
 # EPL 전체 순위 표시

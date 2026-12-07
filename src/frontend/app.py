@@ -2,10 +2,12 @@
 # python -m streamlit run src/frontend/app.py
 
 import sys
-from pathlib import Path
+
 import bcrypt
 import psycopg
 import streamlit as st
+
+from pathlib import Path
 from common.style import hide_sidebar
 
 # 프로젝트 루트 경로
