@@ -252,7 +252,7 @@ def render_team_selector(my_team_id: str | None) -> str | None:
         st.session_state.ai_last_my_team_id = my_team_id
         st.session_state.ai_selected_team_id = my_team_id if my_team_id in team_options else None
 
-    sel_col, info_col = st.columns([2, 5], vertical_alignment="center")
+    sel_col, info_col = st.columns([2, 5], vertical_alignment="top")
     with sel_col:
         selected_team_id = st.selectbox(
             "팀 선택",
@@ -345,10 +345,11 @@ def render_search_bar(selected_team_name: str | None):
             st.session_state.ai_error_msg = None
             st.session_state.ai_pending_question = cleaned
 
-    # 추천 질문 3개 (선택 팀에 맞춰 문구 변경, 좌측 정렬)
+    # 추천 질문 3개 (선택 팀에 맞춰 문구 변경, 라벨을 첫 번째 버튼 바로 왼쪽에 밀착)
     rec_questions = get_recommended_questions(selected_team_name)
     r_label_col, r_col1, r_col2, r_col3, _ = st.columns(
-        [0.55, 1.5, 1.8, 1.7, 2.5],
+        [0.42, 1.5, 1.8, 1.7, 2.58],
+        gap="small",
         vertical_alignment="center",
     )
     with r_label_col:
@@ -434,7 +435,7 @@ def process_pending_search(selected_team_name: str | None, user_id: str | None):
 
 
 def render_answer_card():
-    with st.container(border=True):
+    with st.container(border=True, key="ai_answer_card"):
         result = st.session_state.ai_last_result
 
         if not result:
@@ -484,7 +485,7 @@ def render_answer_card():
 
 
 def render_history_panel(user_id: str | None):
-    with st.container(border=True):
+    with st.container(border=True, key="ai_history_card"):
         if user_id:
             history_list, hist_err = get_history_api(user_id=user_id, limit=HISTORY_MAX_ITEMS)
         else:
@@ -577,7 +578,7 @@ def render_history_panel(user_id: str | None):
                         st.rerun()
                 with p_info:
                     st.markdown(
-                        f"<div style='text-align:center; font-size:13px; color:#9aa4b2;'>{cur_page} / {total_pages}</div>",
+                        f'<div class="ai-page-num"><b>{cur_page}</b> / {total_pages}</div>',
                         unsafe_allow_html=True,
                     )
                 with p_next:
