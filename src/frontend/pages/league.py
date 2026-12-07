@@ -19,7 +19,7 @@ st.set_page_config(
     layout="wide"
 )
 
-show_header() # 상단 바
+show_header(show_monitor=False) # 상단 바
 hide_sidebar() # 사이드바 숨김
 
 
