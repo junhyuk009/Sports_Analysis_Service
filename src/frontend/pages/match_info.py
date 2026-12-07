@@ -19,7 +19,17 @@ st.set_page_config(
 show_header()
 hide_sidebar()
 
-st.title("Match Information")
+title_col, button_col = st.columns([7, 1])
+with title_col:
+    st.title("Match Information")
+with button_col:
+    if st.button(
+        "경기일정으로 돌아가기",
+        icon=":material/arrow_back:",
+        use_container_width=True
+    ):
+        st.session_state["league_view"] = "일정"
+        st.switch_page("pages/league.py")
 
 
 # CSS 파일을 불러와 경기 통계 그래프에 적용
@@ -348,6 +358,7 @@ def show_match_info():
             st.warning("선택된 경기 정보가 없습니다.")
 
             if st.button("경기일정으로 돌아가기"):
+                st.session_state["league_view"] = "일정"
                 st.switch_page("pages/league.py")
 
             return
@@ -408,114 +419,79 @@ def show_match_info():
         # 홈/원정 득점자(한글) 및 시간 추출
         home_goals, away_goals = extract_goal_scorers(detail, home_id, away_id)
 
-        home_goals_html = (
-            '<div style="margin-top:8px; font-size:13px; color:#cbd5e1; line-height:1.6;">'
-            + "<br>".join(html.escape(g) for g in home_goals)
-            + "</div>"
-            if home_goals
-            else ""
-        )
-
-        away_goals_html = (
-            '<div style="margin-top:8px; font-size:13px; color:#cbd5e1; line-height:1.6;">'
-            + "<br>".join(html.escape(g) for g in away_goals)
-            + "</div>"
-            if away_goals
-            else ""
-        )
-
-        st.caption(f"{match_date} | {match_status}")
-
-        # 홈팀, 경기 점수, 원정팀을 좌우로 배치 (득점자 수가 달라도 로고 높이가 맞도록 상단 정렬)
-        home_col, score_col, away_col = st.columns(
-            [2, 1, 2],
-            vertical_alignment="top"
-        )
-
-        # 홈팀 로고, 팀 이름, 득점자 출력
-        with home_col:
-
-            home_img = (
-                f'<img src="{html.escape(str(home_logo), quote=True)}" '
-                'style="width:64px; height:64px; '
-                'object-fit:contain; margin-bottom:8px;">'
-                if home_logo
-                else ""
+        # 홈/원정 득점자 표시 (기존 데이터 사용)
+        def scorer_markup(goals):
+            if not goals:
+                return '<div class="scoreboard-no-scorer">득점 기록 없음</div>'
+            return "".join(
+                f'<div class="scoreboard-scorer">{html.escape(str(goal))}</div>'
+                for goal in goals
             )
 
-            st.markdown(
-                f"""
-                <div style="text-align:center;">
-                    {home_img}
-                    <div style="
-                        font-size:20px;
-                        font-weight:700;
-                    ">
-                        {html.escape(str(home_name))}
-                    </div>
-                    <div style="
-                        font-size:12px;
-                        color:#9aa4b2;
-                    ">
-                        HOME
-                    </div>
-                    {home_goals_html}
+        def logo_markup(url, team_label):
+            if not url:
+                return '<div class="scoreboard-logo-empty">⚽</div>'
+            safe_url = html.escape(str(url), quote=True)
+            safe_label = html.escape(str(team_label), quote=True)
+            return f'<img class="scoreboard-logo" src="{safe_url}" alt="{safe_label} 로고">'
+
+        status_text = {
+            "FINISHED": "경기 종료",
+            "FT": "경기 종료",
+            "SCHEDULED": "경기 예정",
+            "NOT_STARTED": "경기 예정",
+            "LIVE": "진행 중",
+            "IN_PLAY": "진행 중",
+            "HALF_TIME": "하프타임",
+            "POSTPONED": "경기 연기",
+            "CANCELLED": "경기 취소",
+        }.get(str(match_status).upper(), str(match_status or "상태 확인 중"))
+
+        safe_date = html.escape(str(match_date or "날짜 미정"))
+        safe_status = html.escape(status_text)
+        safe_home = html.escape(str(home_name))
+        safe_away = html.escape(str(away_name))
+        safe_home_score = html.escape(str(home_score))
+        safe_away_score = html.escape(str(away_score))
+
+        # 스코어보드 전체를 하나의 HTML로 렌더링하여 카드 높이와 정렬 유지
+        st.html(f"""
+        <section class="match-scoreboard">
+            <div class="scoreboard-topbar">
+                <span class="scoreboard-competition">PREMIER LEAGUE · MATCH CENTER</span>
+                <span class="scoreboard-status">{safe_status}</span>
+            </div>
+            <div class="scoreboard-date">{safe_date}</div>
+
+            <div class="scoreboard-main">
+                <div class="scoreboard-team">
+                    {logo_markup(home_logo, home_name)}
+                    <div class="scoreboard-team-name">{safe_home}</div>
+                    <div class="scoreboard-side scoreboard-home">HOME</div>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
 
-        # 홈팀과 원정팀의 경기 점수 출력
-        with score_col:
-
-            st.markdown(
-                f"""
-                <div style="
-                    text-align:center;
-                    font-size:36px;
-                    font-weight:800;
-                    padding-top:26px;
-                ">
-                    {html.escape(str(home_score))}
-                    :
-                    {html.escape(str(away_score))}
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-        # 원정팀 로고, 팀 이름, 득점자 출력
-        with away_col:
-
-            away_img = (
-                f'<img src="{html.escape(str(away_logo), quote=True)}" '
-                'style="width:64px; height:64px; '
-                'object-fit:contain; margin-bottom:8px;">'
-                if away_logo
-                else ""
-            )
-
-            st.markdown(
-                f"""
-                <div style="text-align:center;">
-                    {away_img}
-                    <div style="
-                        font-size:20px;
-                        font-weight:700;
-                    ">
-                        {html.escape(str(away_name))}
+                <div class="scoreboard-result">
+                    <div class="scoreboard-score">
+                        <span>{safe_home_score}</span>
+                        <span class="scoreboard-colon">:</span>
+                        <span>{safe_away_score}</span>
                     </div>
-                    <div style="
-                        font-size:12px;
-                        color:#9aa4b2;
-                    ">
-                        AWAY
-                    </div>
-                    {away_goals_html}
+                    <div class="scoreboard-result-label">{safe_status}</div>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
+
+                <div class="scoreboard-team">
+                    {logo_markup(away_logo, away_name)}
+                    <div class="scoreboard-team-name">{safe_away}</div>
+                    <div class="scoreboard-side scoreboard-away">AWAY</div>
+                </div>
+            </div>
+
+            <div class="scoreboard-scorers">
+                <div class="scoreboard-scorer-list">{scorer_markup(home_goals)}</div>
+                <div class="scoreboard-scorer-list">{scorer_markup(away_goals)}</div>
+            </div>
+        </section>
+        """)
 
         st.divider()
 
@@ -527,14 +503,16 @@ def show_match_info():
         else:
             st.info("경기 통계 정보가 없습니다.")
 
-        st.divider()
 
         # 경기일정 페이지로 이동
-        if st.button(
-            "경기일정으로 돌아가기",
-            use_container_width=True
-        ):
-            st.switch_page("pages/league.py")
+        # [삭제예정]
+        # st.divider()
+        # if st.button(
+        #         "경기일정으로 돌아가기",
+        #         use_container_width=True
+        # ):
+        #     st.session_state["league_view"] = "일정"
+        #     st.switch_page("pages/league.py")
 
 
 # 경기 상세 정보 화면 실행
