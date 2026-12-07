@@ -1,0 +1,225 @@
+/* ======================================================================
+   league.css - 리그 & 순위 페이지 (pages/league.py) 전용 스타일
+   화면 설계: 승부 예측 화면과 같은 색상
+   var(--tl-xxx, 기본값) → 공통 style.css 가 있으면 그 색, 없으면 기본값 사용
+   ====================================================================== */
+
+/* ① 페이지 제목 */
+.league-head { display: flex; justify-content: space-between; align-items: flex-end;
+               gap: 16px; margin: 8px 0 20px; }
+.league-eyebrow { color: var(--tl-accent, #c5ff59); font-size: 0.75rem; font-weight: 800;
+                  letter-spacing: 0.06em; margin-bottom: 6px; }
+.league-title { color: var(--tl-text, #edf2f3); font-size: 2rem; font-weight: 800;
+                line-height: 1.25; }
+.league-sub { color: var(--tl-text-sub, #a7b5bd); font-size: 0.9rem; margin-top: 6px; }
+.league-season { color: var(--tl-text-sub, #a7b5bd); font-size: 0.8rem; white-space: nowrap;
+                 padding-bottom: 4px; }
+
+/* ② 일정 / 순위 전환 - 선택: 라임 / 나머지: 어두운 회색 */
+.st-key-league_view [role="radiogroup"] { gap: 8px; }
+.st-key-league_view button[data-variant="segmented_control"] {
+    background: var(--tl-card-2, #222d35);
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    color: var(--tl-text-sub, #a7b5bd);
+    min-height: 36px;
+    padding: 0 20px;
+}
+.st-key-league_view button[data-variant="segmented_control"]:hover {
+    color: var(--tl-text, #edf2f3);
+    border-color: var(--tl-border, #29353c) !important;
+}
+.st-key-league_view button[data-variant="segmented_control"][aria-checked="true"],
+.st-key-league_view button[data-variant="segmented_control"][aria-checked="true"]:hover {
+    background: var(--tl-accent, #c5ff59) !important;
+    color: var(--tl-on-accent, #11180c) !important;
+    border-color: transparent !important;
+}
+.st-key-league_view button[data-variant="segmented_control"] p {
+    color: inherit; font-size: 0.85rem; font-weight: 700;
+}
+
+/* ③ 팀 선택 - 카드색 배경의 좁은 선택창 */
+.st-key-league_team [role="group"] {
+    background: var(--tl-card, #171f26);
+    border-color: var(--tl-border, #29353c);
+    border-radius: 10px;
+    min-height: 40px;
+}
+
+/* ③ 새로고침 - 선택창 옆 정사각형 아이콘 버튼 (오른쪽 끝 정렬) */
+.st-key-league_refresh { align-self: flex-end; width: auto !important; }
+.st-key-league_refresh button {
+    width: 40px; height: 40px; min-height: 40px; padding: 0;
+    background: var(--tl-card, #171f26);
+    border: 1px solid var(--tl-border, #29353c);
+    border-radius: 10px;
+    color: var(--tl-text-sub, #a7b5bd);
+}
+.st-key-league_refresh button:hover {
+    border-color: var(--tl-accent, #c5ff59);
+    color: var(--tl-accent, #c5ff59);
+}
+
+/* ----------------------------------------------------------------------
+   순위표 (크기/배치는 그대로, 색상만 통일)
+   ---------------------------------------------------------------------- */
+
+/* 페이지 넘김 버튼 (◀ 이전 / 다음 ▶) */
+.st-key-standings_prev button,
+.st-key-standings_next button {
+    background: var(--tl-card, #171f26);
+    border-color: var(--tl-border, #29353c);
+    color: var(--tl-text-sub, #a7b5bd);
+}
+.st-key-standings_prev button:hover:not(:disabled),
+.st-key-standings_next button:hover:not(:disabled) {
+    border-color: var(--tl-accent, #c5ff59);
+    color: var(--tl-accent, #c5ff59);
+}
+.st-key-standings_prev button:disabled,
+.st-key-standings_next button:disabled {
+    opacity: 0.4;
+}
+
+/* 페이지 표시 (1 / 2 페이지) - 현재 페이지 숫자만 라임 */
+.league-page { color: var(--tl-text-sub, #a7b5bd); font-size: 0.9rem; }
+.league-page b { color: var(--tl-accent, #c5ff59); font-weight: 800; }
+
+/* 팀 줄 카드 (key="team-팀ID") */
+[class*="st-key-team-"] {
+    background: var(--tl-card, #171f26);
+    border-color: var(--tl-border, #29353c) !important;
+}
+
+/* 선택한 팀 줄 강조 (key="selected-team-card")
+   테두리 두께 2px 는 그대로 → 카드 크기 변화 없음 */
+.st-key-selected-team-card {
+    background: var(--tl-card-green, #223126);
+    border: 2px solid var(--tl-accent, #c5ff59);
+    border-radius: 10px;
+}
+.st-key-selected-team-card strong,
+.st-key-selected-team-card [data-testid="stMetricValue"] {
+    color: var(--tl-accent, #c5ff59);
+}
+
+/* 상세보기 버튼 (key="detail_팀ID") */
+[class*="st-key-detail_"] button {
+    background: var(--tl-card-2, #222d35);
+    border-color: var(--tl-border, #29353c);
+    color: var(--tl-text, #edf2f3);
+}
+[class*="st-key-detail_"] button:hover {
+    border-color: var(--tl-accent, #c5ff59);
+    color: var(--tl-accent, #c5ff59);
+}
+/* 선택한 팀 줄의 상세보기 → 라임 버튼 */
+.st-key-selected-team-card [class*="st-key-detail_"] button {
+    background: var(--tl-accent, #c5ff59);
+    border-color: var(--tl-accent, #c5ff59);
+    color: var(--tl-on-accent, #11180c);
+    font-weight: 700;
+}
+.st-key-selected-team-card [class*="st-key-detail_"] button p { color: inherit; font-weight: inherit; }
+
+/* ----------------------------------------------------------------------
+   골 / 어시스트 TOP 5 (선수 줄 HTML: player_rows_html)
+   ---------------------------------------------------------------------- */
+.st-key-league_top_players {
+    background: var(--tl-card, #171f26);
+    border-color: var(--tl-border, #29353c) !important;
+}
+.tp-head  { text-align: center; font-weight: 600; margin-bottom: 6px;
+            color: var(--tl-text-sub, #a7b5bd); }
+.tp-row   { display: flex; align-items: center; gap: 6px; padding: 6px 0;
+            border-bottom: 1px solid var(--tl-border, #29353c); font-size: 0.85rem; }
+.tp-row:last-child { border-bottom: none; }
+.tp-rank  { width: 16px; color: var(--tl-text-sub, #a7b5bd); }
+.tp-name  { flex: 1; min-width: 0; line-height: 1.2; }
+.tp-name b, .tp-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-name small { color: var(--tl-text-sub, #a7b5bd); }
+.tp-stat  { font-weight: 700; color: var(--tl-text, #edf2f3); }
+.tp-mine  { color: var(--tl-accent, #c5ff59); }   /* 선택한 팀 선수 (기존 노란색 → 라임) */
+
+/* ----------------------------------------------------------------------
+   일정 (league.py: show_fixtures / 카드: common/api.py show_match_card)
+   ---------------------------------------------------------------------- */
+
+/* 기간 선택 - 팀 선택창과 같은 카드색 */
+.st-key-league_period [data-testid="stDateInputField"] {
+    background: var(--tl-card, #171f26);
+    border: 1px solid var(--tl-border, #29353c);
+    border-radius: 10px;
+}
+
+/* 날짜 제목 (12.03 (수) · 1경기) */
+.league-date {
+    color: var(--tl-text, #edf2f3);
+    font-size: 1.25rem;
+    font-weight: 800;
+    margin: 18px 0 8px;
+}
+.league-date span {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.85rem;
+    font-weight: 500;
+    margin-left: 4px;
+}
+
+/* 경기 카드 (key="league_match_경기ID") - 순위표 팀 카드와 같은 색 */
+[class*="st-key-league_match_"] {
+    background: var(--tl-card, #171f26);
+    border-color: var(--tl-border, #29353c) !important;
+}
+/* 카드 안 항목 세로 가운데 정렬 (점수가 아래로 처지던 것 보정) */
+[class*="st-key-league_match_"] [data-testid="stHorizontalBlock"] {
+    align-items: center;
+}
+[class*="st-key-league_match_"] p,
+[class*="st-key-league_match_"] h4 {
+    margin: 0;
+    padding: 0;
+}
+/* Streamlit 글자 블록의 음수 아래 여백 제거 → 글자 높이 그대로 계산돼서 로고/버튼과 가운데가 맞음 */
+[class*="st-key-league_match_"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 0 !important;
+}
+
+/* 칸 순서: 1 시간 | 2 홈 로고 | 3 홈팀 | 4 점수 | 5 원정팀 | 6 원정 로고 | 7 상태 | 8 상세기록 */
+[class*="st-key-league_match_"] [data-testid="stColumn"]:nth-child(1) p {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+[class*="st-key-league_match_"] [data-testid="stColumn"]:nth-child(3) p,
+[class*="st-key-league_match_"] [data-testid="stColumn"]:nth-child(5) p {
+    color: var(--tl-text, #edf2f3);
+    font-weight: 700;
+}
+[class*="st-key-league_match_"] [data-testid="stColumn"]:nth-child(4) h4 {
+    color: var(--tl-accent, #c5ff59);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+/* 상태 (종료 / 예정) → 작은 배지 */
+[class*="st-key-league_match_"] [data-testid="stColumn"]:nth-child(7) p {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--tl-card-2, #222d35);
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+/* 상세기록 버튼 - 순위표 상세보기와 동일 */
+[class*="st-key-league_match_"] [class*="st-key-matchdetail"] button {
+    background: var(--tl-card-2, #222d35);
+    border-color: var(--tl-border, #29353c);
+    color: var(--tl-text, #edf2f3);
+}
+[class*="st-key-league_match_"] [class*="st-key-matchdetail"] button:hover {
+    border-color: var(--tl-accent, #c5ff59);
+    color: var(--tl-accent, #c5ff59);
+}
