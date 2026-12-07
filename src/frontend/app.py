@@ -21,7 +21,8 @@ if str(ROOT_DIR) not in sys.path:
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 
 # 프리미어리그 로고이미지 경로 설정
-IMAGE_PATH = Path(__file__).resolve().parent / "image" / "Premier-League-Transparent-Free-PNG.png"
+IMAGE_PATH = Path(__file__).resolve().parents[0] / "image" / 'logo_dark.png'
+
 
 # CSS 파일 경로
 CSS_PATH = Path(__file__).resolve().parent / "styles" / "login.css"
