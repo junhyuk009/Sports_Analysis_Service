@@ -1,0 +1,110 @@
+/* MY CLUB 컨테이너 */
+/* MY CLUB 컨테이너 */
+.st-key-my-club-card {
+    background-color: color-mix(
+        in srgb,
+        var(--team-primary-color) 10%,
+        #0B0F12
+    );
+}
+/* 타이틀 */
+.my-team-title {
+    color: #C7FF4A;
+    font-size: 1rem;
+    font-weight: 700;
+}
+/* 팀 컨테이너  */
+.my-club-title {
+    color: #C7FF4A;
+    font-size: 1rem;
+    font-weight: 700;
+}
+/* 팀 컨테이너 창단일 */
+.team-founded {
+    font-size: 4rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.65);
+}
+/* 팀 컨테이너  응원문구 */
+.team-cheer-message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 180px;
+    text-align: center;
+
+    /* 글자 크기 */
+    font-size: 60px;
+    font-weight: bold;
+
+    /* 검은색 글자 테두리 */
+    -webkit-text-stroke: 0.5px white;
+}
+
+/* 팀 시즌 성적 카드, 경기 일정 배경 */
+.st-key-standing-rank-card,
+.st-key-standing-points-card,
+.st-key-standing-recent-card,
+.st-key-schedule-card{
+    background-color: #151C24;
+    border: 1px solid #303D49;
+    border-radius: 14px;
+    padding: 18px;
+    min-height: 190px;
+}
+
+
+/* 실시간 경기 바깥 컨테이너 */
+.st-key-live-matches-card {
+    background-color: #151C24;
+    border: 1px solid #303D49;
+    border-radius: 14px;
+    padding: 18px;
+}
+
+/* 실시간 경기별 내부 컨테이너 */
+.st-key-live-matches-card [class*="st-key-live-match-"] {
+    background-color: #151C24;
+    border: 1px solid #303D49;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+/* 실시간 중계 이동 버튼 */
+.st-key-live-matches-card button {
+    background-color: #20352A;
+    color: #C7FF4A;
+    border: 1px solid #365541;
+    font-weight: 700;
+}
+
+/* 버튼 마우스 오버 */
+.st-key-live-matches-card button:hover {
+    background-color: #2B4938;
+    color: #C7FF4A;
+    border-color: #C7FF4A;
+}
+
+
+/* EPL 전체 순위 컨테이너 */
+.st-key-league-table-card {
+    background-color: #151C24;
+    border: 1px solid #303D49;
+    border-radius: 14px;
+    padding: 18px;
+}
+
+/* 전체 순위 이동 버튼 */
+.st-key-league-table-card button {
+    background-color: #20352A;
+    color: #C7FF4A;
+    border: 1px solid #365541;
+    font-weight: 700;
+}
+
+/* 버튼 마우스 오버 */
+.st-key-league-table-card button:hover {
+    background-color: #2B4938;
+    color: #C7FF4A;
+    border-color: #C7FF4A;
+}
