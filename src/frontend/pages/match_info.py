@@ -10,6 +10,12 @@ from src.backend.database.db import select_teams
 show_header()
 hide_sidebar()
 
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide"
+)
+
 st.title("Match Information")
 
 

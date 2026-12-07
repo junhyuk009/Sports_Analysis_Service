@@ -15,6 +15,12 @@ from src.backend.database.db import select_teams
 show_header()  # 상단 바
 hide_sidebar()  # 사이드바 숨김
 
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide"
+)
+
 # 표 헤더 글자 세로 줄바꿈 방지 (순위/도움/평점 등)
 st.markdown(
     "<style>table { width: 100%; } table th { white-space: nowrap; }</style>",
