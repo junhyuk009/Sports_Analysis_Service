@@ -1,0 +1,36 @@
+/* 검은색 배경 */
+.bg-black {
+    background-color: #000000;
+    color: #ffffff;
+}
+
+/* 형광색 글자 */
+.text-neon {
+    color: #39FF14;
+}
+
+/* 어두운 녹색 폼 */
+.form-dark-green {
+    background-color: #123524;
+    color: #ffffff;
+    border: 1px solid #245c3d;
+    border-radius: 10px;
+    padding: 15px;
+}
+
+/* 어두운 녹색 폼 안의 입력창 */
+.form-dark-green input,
+.form-dark-green textarea,
+.form-dark-green select {
+    background-color: #0b2418;
+    color: #ffffff;
+    border: 1px solid #39704f;
+}
+
+/* 입력창 포커스 */
+.form-dark-green input:focus,
+.form-dark-green textarea:focus {
+    border-color: #39FF14;
+    outline: none;
+}
+
