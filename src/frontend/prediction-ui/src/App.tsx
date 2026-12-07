@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Team={name:string;modelName:string;color:string;short:string;rank:string|number|null;record?:{won:number|string|null;drawn:number|string|null;lost:number|string|null};detailsUrl?:string;form:string;goals:string;conceded:string;image?:string}
 type Fixture={id:string;closed?:boolean;status?:string;score?:string;home:number;away:number;date:string;time:string;win:number;draw:number;venue:string}
-type SavedVote={result:string;points:number;isSettled:boolean}
+type SavedVote={result:string;points:number;isSettled:boolean;isCorrect?:boolean|null}
 type Prediction={percentages:{home_win:number;draw:number;away_win:number};points:{home_win:number|null;draw:number|null;away_win:number|null}}
 const dayKey=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
 const voteToken=new URLSearchParams(window.location.hash.slice(1)).get('vote_token')
@@ -52,6 +52,8 @@ function FixtureVoteCard({fixture,home,away,value,pending,saved,disabled,selecte
     return()=>controller.abort()
   },[fixture.id,fixture.date,home.modelName,away.modelName,fixture.closed])
   const reward=!pending&&saved?saved.points:value&&points?points[value==='HOME_WIN'?'home_win':value==='AWAY_WIN'?'away_win':'draw']:null
+  const finalScore=fixture.status==='FINISHED'?fixture.score?.match(/^\s*(\d+)\s*[-:]\s*(\d+)\s*$/):null
+  const actualResult=finalScore?Number(finalScore[1])>Number(finalScore[2])?'HOME_WIN':Number(finalScore[1])<Number(finalScore[2])?'AWAY_WIN':'DRAW':null
   useEffect(()=>{if(value)onReward(fixture.id,value,reward)},[fixture.id,value,reward,onReward])
   return <article tabIndex={0} aria-label={`${home.name} 대 ${away.name} 경기 예측 보기`} onClick={event=>{if(!(event.target as HTMLElement).closest('button'))onOpen()}} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();onOpen()}}} className={`flex min-w-0 cursor-pointer flex-col rounded-xl border bg-[#171f26] p-3 transition-colors hover:border-[#9db3c1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#c5ff59] ${selected?'border-[#70828c]':'border-[#3b4b55]'}`}>
     <div className="flex items-center justify-between gap-1 pb-2">
@@ -63,14 +65,17 @@ function FixtureVoteCard({fixture,home,away,value,pending,saved,disabled,selecte
         const team=index===0?home:index===2?away:null
         const key=(['home_win','draw','away_win'] as const)[index]
         const shownPoints=!pending&&saved?.result===result?saved.points:points?.[key]
-        return <button type="button" key={result} aria-label={`${home.name} 대 ${away.name} ${index===0?home.name+' 승':index===2?away.name+' 승':'무승부'} 선택`} aria-pressed={value===result} disabled={disabled||fixture.closed||saved?.isSettled} onClick={()=>onPick(result)} className={`flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border px-1 py-2 text-center disabled:opacity-50 ${value===result?'border-[#c5ff59] bg-[#2d4029] text-[#c5ff59] ring-1 ring-inset ring-[#c5ff59]':'border-[#50616b] bg-[#202c33] text-[#edf2f3] hover:border-[#9db3c1]'}`}>
+        return <button type="button" key={result} aria-label={`${home.name} 대 ${away.name} ${index===0?home.name+' 승':index===2?away.name+' 승':'무승부'} 선택`} aria-pressed={value===result} disabled={disabled||fixture.closed||saved?.isSettled} onClick={()=>onPick(result)} className={`flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border px-1 py-2 text-center disabled:opacity-100 ${actualResult===result?'border-[#5ca7ff] bg-[#17385a] text-[#a9d4ff] ring-1 ring-inset ring-[#5ca7ff]':value===result?'border-[#c5ff59] bg-[#2d4029] text-[#c5ff59] ring-1 ring-inset ring-[#c5ff59]':'border-[#50616b] bg-[#202c33] text-[#edf2f3] hover:border-[#9db3c1]'}`}>
           <span className="flex h-10 items-center justify-center">{team?<Badge team={team} large/>:<span className="flex h-9 w-9 items-center justify-center text-xs font-bold text-[#9db3c1]">VS</span>}</span>
           <span className="w-full break-words text-[12.1px] font-bold leading-tight">{team?.name??'무승부'}</span>
+          {actualResult===result&&<span className="text-[10px] font-bold text-[#8fc5ff]">{result==='DRAW'?'실제 무승부':'실제 승리'}</span>}
+          {saved?.result===result&&!pending&&<span className="text-[10px] font-bold text-[#c5ff59]">✓ 내 선택</span>}
           <span className="mt-1 text-[13px] font-bold">{percentages?`${percentages[key]}%`:'?'}</span>
           <span className="text-[11px] text-[#a7b5bd]">{shownPoints!=null?`${shownPoints}점`:'—'}</span>
         </button>
       })}
     </div>
+    {saved&&<p className="mt-2 text-center text-[11px] text-[#c5ff59]">내 예측: {saved.result==='HOME_WIN'?home.name+' 승':saved.result==='AWAY_WIN'?away.name+' 승':'무승부'} · {saved.isSettled?`${saved.isCorrect?'적중':'미적중'} · 획득 ${saved.points}점`:`저장 점수 ${saved.points}점 · 미정산`}</p>}
   </article>
 }
 
