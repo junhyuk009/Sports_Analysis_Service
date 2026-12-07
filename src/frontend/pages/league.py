@@ -133,12 +133,16 @@ def show_standings():
     with table_col:
         show_standing_rows(data)
 
+def change_standings_page(direction):
+    st.session_state.league_standings_page += direction
 
+@st.fragment
 def show_standing_rows(data):
     """순위표: 한 페이지에 10개 팀씩 표시"""
     rows = data.get('rows', [])
     page_size = 10
     total_pages = max(1, (len(rows) + page_size - 1) // page_size)
+
     page_key = 'league_standings_page'
 
     if page_key not in st.session_state:
@@ -150,21 +154,20 @@ def show_standing_rows(data):
     prev_col, page_col, next_col = st.columns([1, 1.2, 1])
     with prev_col:
         if st.button('◀ 이전', key='standings_prev',
-                     disabled=current_page == 1, use_container_width=True):
+                     disabled=current_page == 1, use_container_width=True,
+                     on_click=change_standings_page, args=(-1,)):
             current_page -= 1
-    with next_col:
-        if st.button('다음 ▶', key='standings_next',
-                     disabled=current_page == total_pages, use_container_width=True):
-            current_page += 1
-
-    st.session_state[page_key] = current_page
     with page_col:
         st.markdown(f"<div style='text-align:center;padding-top:8px;'>"
-                    f"{current_page} / {total_pages} 페이지</div>",
-                    unsafe_allow_html=True)
+            f"{current_page} / {total_pages} 페이지</div>",
+            unsafe_allow_html=True)
+    with next_col:
+        st.button('다음 ▶', key='standings_next', disabled=current_page == total_pages,
+            use_container_width=True, on_click=change_standings_page, args=(1,))
 
     start = (current_page - 1) * page_size
     end = start + page_size
+
     for row in rows[start:end]:
         team = row['team']
 
