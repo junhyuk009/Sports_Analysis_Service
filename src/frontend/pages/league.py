@@ -135,8 +135,37 @@ def show_standings():
 
 
 def show_standing_rows(data):
-    """순위표 (기존 코드 그대로)"""
-    for row in data['rows']:
+    """순위표: 한 페이지에 10개 팀씩 표시"""
+    rows = data.get('rows', [])
+    page_size = 10
+    total_pages = max(1, (len(rows) + page_size - 1) // page_size)
+    page_key = 'league_standings_page'
+
+    if page_key not in st.session_state:
+        st.session_state[page_key] = 1
+
+    current_page = max(1, min(st.session_state[page_key], total_pages))
+    st.session_state[page_key] = current_page
+
+    prev_col, page_col, next_col = st.columns([1, 1.2, 1])
+    with prev_col:
+        if st.button('◀ 이전', key='standings_prev',
+                     disabled=current_page == 1, use_container_width=True):
+            current_page -= 1
+    with next_col:
+        if st.button('다음 ▶', key='standings_next',
+                     disabled=current_page == total_pages, use_container_width=True):
+            current_page += 1
+
+    st.session_state[page_key] = current_page
+    with page_col:
+        st.markdown(f"<div style='text-align:center;padding-top:8px;'>"
+                    f"{current_page} / {total_pages} 페이지</div>",
+                    unsafe_allow_html=True)
+
+    start = (current_page - 1) * page_size
+    end = start + page_size
+    for row in rows[start:end]:
         team = row['team']
 
         is_selected = row['is_my_team']
