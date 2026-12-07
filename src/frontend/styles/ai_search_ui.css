@@ -1,0 +1,346 @@
+/* ==============================
+   AI 검색 페이지 전용 스타일 (승부 예측 · 실시간 중계 톤 통일)
+   - 상단 공용 헤더(show_header)에는 영향을 주지 않도록 스코프 분리
+============================== */
+
+:root {
+    --ai-lime: #C5FF59;
+    --ai-lime-hover: #D4FF86;
+    --ai-card: #171F26;
+    --ai-sub-card: #222D35;
+    --ai-tip-bg: #223126;
+    --ai-line: rgba(255, 255, 255, 0.08);
+    --ai-text: #EDF2F3;
+    --ai-sub: #A7B5BD;
+}
+
+/* 상단 히어로 헤더 (live.py / App.tsx 스타일 통일) */
+.ai-hero {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 4px 0 18px 0;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--ai-line);
+}
+
+.ai-eyebrow {
+    color: var(--ai-lime);
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    margin-bottom: 4px;
+}
+
+.ai-title {
+    color: var(--ai-text);
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.2;
+    margin: 0 0 6px 0;
+}
+
+.ai-subtitle {
+    color: var(--ai-sub);
+    font-size: 0.92rem;
+    margin: 0;
+}
+
+.ai-season-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--ai-card);
+    border: 1px solid var(--ai-line);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ai-sub);
+    white-space: nowrap;
+}
+
+.ai-season-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ai-lime);
+    display: inline-block;
+}
+
+/* 선택 팀 한 줄 요약 배지 */
+.ai-team-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--ai-card);
+    border: 1px solid var(--ai-line);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    color: var(--ai-text);
+    min-height: 40px;
+}
+
+.ai-rank-badge {
+    display: inline-block;
+    background: rgba(197, 255, 89, 0.14);
+    color: var(--ai-lime);
+    border: 1px solid rgba(197, 255, 89, 0.35);
+    border-radius: 6px;
+    padding: 1px 8px;
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.ai-team-meta {
+    color: var(--ai-sub);
+    font-size: 0.85rem;
+}
+
+/* 추천 질문 라벨 */
+.ai-rec-label {
+    color: var(--ai-lime);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+/* 왼쪽 답변 카드 헤더 및 본문 */
+.ai-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.ai-badge {
+    display: inline-block;
+    background: var(--ai-lime);
+    color: #11180C;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.ai-time {
+    color: var(--ai-sub);
+    font-size: 0.78rem;
+}
+
+.ai-q-title {
+    color: var(--ai-text);
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.35;
+    margin: 2px 0 12px 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ai-line);
+}
+
+.ai-welcome-title {
+    color: var(--ai-text);
+    font-size: 1.3rem;
+    font-weight: 800;
+    margin: 4px 0 8px 0;
+}
+
+.ai-welcome-desc {
+    color: var(--ai-sub);
+    font-size: 0.92rem;
+    line-height: 1.65;
+    margin: 0 0 14px 0;
+}
+
+.ai-feature-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.ai-feature-chip {
+    background: var(--ai-sub-card);
+    border: 1px solid var(--ai-line);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--ai-text);
+}
+
+/* 참고 출처 태그 */
+.ai-sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ai-line);
+}
+
+.ai-source-label {
+    color: var(--ai-sub);
+    font-size: 0.76rem;
+    font-weight: 700;
+    margin-right: 4px;
+}
+
+.ai-source-chip {
+    background: var(--ai-sub-card);
+    border: 1px solid var(--ai-line);
+    color: var(--ai-sub);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 0.75rem;
+}
+
+/* 오른쪽 기록 패널 */
+.ai-hist-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.ai-hist-title {
+    color: var(--ai-text);
+    font-size: 1.12rem;
+    font-weight: 800;
+    margin: 0;
+}
+
+.ai-hist-count {
+    background: var(--ai-sub-card);
+    color: var(--ai-lime);
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.ai-hist-meta {
+    color: var(--ai-sub);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    margin: -4px 0 10px 2px;
+    padding: 4px 8px 8px 8px;
+    border-bottom: 1px solid var(--ai-line);
+}
+
+.ai-hist-meta.is-active {
+    background: rgba(197, 255, 89, 0.07);
+    border-left: 3px solid var(--ai-lime);
+    border-bottom: none;
+    border-radius: 0 8px 8px 0;
+    padding: 8px 10px;
+    color: var(--ai-text);
+}
+
+.ai-notice-wrap {
+    padding: 4px 0 12px 0;
+}
+
+.ai-notice-box {
+    background: var(--ai-tip-bg);
+    border: 1px solid rgba(197, 255, 89, 0.22);
+    border-left: 3px solid var(--ai-lime);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 0;
+    box-sizing: border-box;
+    width: 100%;
+    color: var(--ai-sub);
+    font-size: 0.77rem;
+    line-height: 1.5;
+}
+
+.ai-notice-box b {
+    color: var(--ai-lime);
+}
+
+/* Streamlit 카드·폼·버튼 톤 통일 (공용 헤더 제외) */
+[data-testid="stForm"] {
+    background: var(--ai-card);
+    border: 1px solid var(--ai-line) !important;
+    border-radius: 14px !important;
+    padding: 12px 14px !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: var(--ai-card);
+    border: 1px solid var(--ai-line) !important;
+    border-radius: 14px !important;
+}
+
+[data-testid="stForm"] [data-testid="stTextInput"] input {
+    background: var(--ai-sub-card) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 10px !important;
+    color: var(--ai-text) !important;
+}
+
+[data-testid="stForm"] [data-testid="stTextInput"] input:focus {
+    border-color: var(--ai-lime) !important;
+    box-shadow: 0 0 0 1px var(--ai-lime) !important;
+}
+
+[data-testid="stFormSubmitButton"] button[kind="primary"],
+[data-testid="stVerticalBlockBorderWrapper"] button[kind="primary"] {
+    background: var(--ai-lime) !important;
+    color: #11180C !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 800 !important;
+}
+
+[data-testid="stFormSubmitButton"] button[kind="primary"]:hover,
+[data-testid="stVerticalBlockBorderWrapper"] button[kind="primary"]:hover {
+    background: var(--ai-lime-hover) !important;
+    color: #11180C !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"] {
+    background: var(--ai-sub-card) !important;
+    border: 1px solid var(--ai-line) !important;
+    border-radius: 9px !important;
+    color: var(--ai-text) !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"]:hover {
+    border-color: var(--ai-lime) !important;
+    color: var(--ai-lime) !important;
+}
+
+/* AI 답변 마크다운 표 스타일 */
+[data-testid="stVerticalBlockBorderWrapper"] table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 0.88rem;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] table th {
+    background: var(--ai-sub-card);
+    color: var(--ai-lime);
+    font-weight: 700;
+    white-space: nowrap;
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(197, 255, 89, 0.25);
+    text-align: left;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ai-line);
+    color: var(--ai-text);
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] table tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.02);
+}
