@@ -46,7 +46,6 @@ function FixtureVoteCard({fixture,home,away,value,pending,saved,disabled,selecte
     const controller=new AbortController()
     setPoints(null)
     setPercentages(null)
-    if(fixture.closed)return()=>controller.abort()
     read<Prediction>('/api/model/predict',{home_team:home.modelName,away_team:away.modelName,date:fixture.date},controller.signal)
       .then(data=>{if(!controller.signal.aborted){setPoints(data.points);setPercentages(data.percentages)}})
       .catch(()=>{})
@@ -68,7 +67,7 @@ function FixtureVoteCard({fixture,home,away,value,pending,saved,disabled,selecte
           <span className="flex h-10 items-center justify-center">{team?<Badge team={team} large/>:<span className="flex h-9 w-9 items-center justify-center text-xs font-bold text-[#9db3c1]">VS</span>}</span>
           <span className="w-full break-words text-[12.1px] font-bold leading-tight">{team?.name??'무승부'}</span>
           <span className="mt-1 text-[13px] font-bold">{percentages?`${percentages[key]}%`:'?'}</span>
-          <span className="text-[11px] text-[#a7b5bd]">{shownPoints!=null?`${shownPoints}점`:'?'}</span>
+          <span className="text-[11px] text-[#a7b5bd]">{shownPoints!=null?`${shownPoints}점`:'—'}</span>
         </button>
       })}
     </div>
@@ -140,7 +139,7 @@ export default function App() {
   },[home?.modelName,away?.modelName,hasMatches])
   useEffect(()=>{
     setPrediction(null);setError('');
-    if(!hasMatches||!home||!away||match.closed){setPredicting(false);return}
+    if(!hasMatches||!home||!away){setPredicting(false);return}
     const controller=new AbortController();setPredicting(true)
     read<Prediction>('/api/model/predict',{home_team:home.modelName,away_team:away.modelName,date:match.date},controller.signal)
       .then(r=>{if(!controller.signal.aborted)setPrediction(r)})
@@ -201,7 +200,8 @@ export default function App() {
             : <><p className="mt-6 text-sm text-[#a7b5bd]">조회 결과 0경기</p><div className="flex min-h-[218px] flex-col items-center justify-center text-center"><h3 className="mt-8 text-[26.62px] font-bold">예정된 경기가 없습니다</h3><p className="mt-4 text-sm text-[#a7b5bd]">다른 날짜를 선택해 경기 일정을 확인해 주세요.</p><button onClick={openCalendar} className="mt-7 min-h-11 rounded-lg bg-[#c5ff59] px-9 text-sm font-semibold text-[#11180c] hover:bg-[#d4ff86]">다른 날짜 선택</button></div></>}
         </section>
         <section className="min-h-[258px] rounded-2xl bg-[#171f26] p-6" aria-live="polite">
-          {hasMatches ? <><div className="flex items-center justify-between"><h2 className="text-[21.78px] font-bold">경기 전 승리 예측</h2></div>
+          {hasMatches ? <><div className="flex items-center justify-between"><h2 className="text-[21.78px] font-bold">{match.closed?'지난 경기 참고 예측':'경기 전 승리 예측'}</h2></div>
+            {match.closed&&<p className="mt-2 text-xs text-[#a7b5bd]">현재 모델의 참고용 재계산입니다. 경기 당시 확률과 다를 수 있으며 저장된 지급 점수는 변경되지 않습니다.</p>}
             {!prediction&&<p className="mt-5 text-[15.246px] text-[#a7b5bd]">{predicting ? "경기 예측을 계산하고 있습니다…" : "예측 결과를 불러오지 못했습니다."}</p>}
             {prediction&&<><div className="mt-6 flex h-3.5 gap-0.5 overflow-hidden rounded-md" aria-label={`${home.name} ${win}%, 무승부 ${draw}%, ${away.name} ${lose}%`}><div style={{ width: `${win}%` }} className="rounded-r-md bg-[#c5ff59]" /><div style={{ width: `${draw}%` }} className="bg-[#75877c]" /><div style={{ width: `${lose}%` }} className="rounded-l-md bg-[#405d53]" /></div>
             <div className="mt-2 flex justify-between gap-2 text-[13.068px]"><span className="font-bold text-[#c5ff59]">{home.name} {win}%</span><span className="text-[#a7b5bd]">무승부 {draw}%</span><span className="font-bold text-[#c5ff59]">{away.name} {lose}%</span></div>
