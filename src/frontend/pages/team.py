@@ -7,6 +7,11 @@ import requests
 from common.header import show_header
 from common.style import hide_sidebar
 from src.backend.logic.dubbing_logic import show_highlight_dubbing
+from pathlib import Path
+
+CSS_PATH = Path(__file__).resolve().parents[1] / "styles" / "team_style.css"
+
+st.html(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>")
 
 PAGE_SIZE = 10
 
@@ -182,23 +187,190 @@ with left:
 
     with tab_stats:
         st.subheader("시즌 팀 기록")
+
         if not ranking:
             st.info("순위 기록이 없습니다.")
-        else:
 
-            with st.container(border=True):
-                st.subheader('경기 기록')
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("경기", ranking.get("played", 0))
-                m2.metric("승", ranking.get("won", 0))
-                m3.metric("무", ranking.get("draw", 0))
-                m4.metric("패", ranking.get("lost", 0))
-            with st.container(border=True):
-                st.subheader('득실')
-                m5, m6, m7 = st.columns(3)
-                m5.metric("득점", ranking.get("goals_for", 0))
-                m6.metric("실점", ranking.get("goals_against", 0))
-                m7.metric("골득실", ranking.get("goal_difference", 0))
+        else:
+            # 기존 ranking 데이터 활용
+            played = ranking.get("played") or 0
+            won = ranking.get("won") or 0
+            drawn = ranking.get("draw") or 0
+            lost = ranking.get("lost") or 0
+
+            goals_for = ranking.get("goals_for") or 0
+            goals_against = ranking.get("goals_against") or 0
+            goal_difference = goals_for - goals_against
+
+            # 승무패 비율
+            win_rate = (won / played * 100) if played else 0
+            draw_rate = (drawn / played * 100) if played else 0
+            loss_rate = (lost / played * 100) if played else 0
+
+            # 경기당 평균 골득실
+            avg_goal_diff = (
+                goal_difference / played if played else 0
+            )
+
+            # ---------------------------------------
+            # 1. 경기 / 승 / 무 / 패
+            # ---------------------------------------
+            cards = [
+                ("경기", played, "경기", "#f2f5fa"),
+                ("승", won, "승", "#b8ee70"),
+                ("무", drawn, "무", "#f2c36b"),
+                ("패", lost, "패", "#fa8181"),
+            ]
+
+            cols = st.columns(4, gap="small")
+
+            for col, (label, value, unit, color) in zip(cols, cards):
+                with col:
+                    st.markdown(
+                        f"""
+                        <div class="season-card">
+                            <div class="season-label">{label}</div>
+                            <span class="season-number"
+                                  style="color:{color};">{value}</span>
+                            <span class="season-unit">{unit}</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+            # ---------------------------------------
+            # 2. 승무패 비율
+            # ---------------------------------------
+            st.html(
+                f"""
+                <div class="season-panel">
+                    <div style="
+                        display:flex;
+                        justify-content:space-between;
+                        align-items:center;
+                        gap:12px;
+                        margin-bottom:14px;
+                    ">
+                        <span class="season-panel-title"
+                              style="margin-bottom:0;">
+                            승무패 비율
+                        </span>
+                        <span style="
+                            color:#b8ee70;
+                            font-size:15px;
+                            font-weight:700;
+                        ">
+                            승률 {win_rate:.1f}%
+                        </span>
+                    </div>
+
+                    <div class="season-ratio-bar">
+                        <div style="
+                            width:{win_rate}%;
+                            background:#94d35c;
+                        "></div>
+                        <div style="
+                            width:{draw_rate}%;
+                            background:#e4b85e;
+                        "></div>
+                        <div style="
+                            width:{loss_rate}%;
+                            background:#dc6c72;
+                        "></div>
+                    </div>
+
+                    <div class="season-legend">
+                        <span style="color:#94d35c;">
+                            ● {won}승 · {win_rate:.1f}%
+                        </span>
+                        <span style="color:#e4b85e;">
+                            ● {drawn}무 · {draw_rate:.1f}%
+                        </span>
+                        <span style="color:#dc6c72;">
+                            ● {lost}패 · {loss_rate:.1f}%
+                        </span>
+                    </div>
+                </div>
+                """,
+            )
+
+            # ---------------------------------------
+            # 3. 득점 / 실점 / 골득실
+            # ---------------------------------------
+            total_goals = goals_for + goals_against
+
+            goal_for_rate = (
+                goals_for / total_goals * 100
+                if total_goals else 0
+            )
+            goal_against_rate = (
+                goals_against / total_goals * 100
+                if total_goals else 0
+            )
+
+            left_goal, right_goal = st.columns(2, gap="small")
+
+            with left_goal:
+                st.html(
+                    f"""
+                    <div class="season-panel">
+                        <div class="season-label">득점 / 실점</div>
+
+                        <div style="display:flex;
+                                    align-items:baseline;
+                                    gap:14px;">
+                            <span class="season-number"
+                                  style="color:#b8ee70;">
+                                {goals_for}
+                            </span>
+                            <span style="color:#758093;">/</span>
+                            <span class="season-number"
+                                  style="color:#fa8787;">
+                                {goals_against}
+                            </span>
+                        </div>
+
+                        <div class="season-goal-bar">
+                            <div style="
+                                width:{goal_for_rate}%;
+                                background:#94d35c;
+                            "></div>
+                            <div style="
+                                width:{goal_against_rate}%;
+                                background:#dc6c72;
+                            "></div>
+                        </div>
+                    </div>
+                    """,
+                )
+
+            with right_goal:
+                diff_color = (
+                    "#b8ee70" if goal_difference > 0
+                    else "#fa8787" if goal_difference < 0
+                    else "#f2f5fa"
+                )
+
+                st.html(
+                    f"""
+                    <div class="season-panel">
+                        <div class="season-label">골득실</div>
+
+                        <div class="season-number"
+                             style="color:{diff_color};">
+                            {goal_difference:+d}
+                        </div>
+
+                        <div style="
+                            font-size:13px;
+                            color:#8996a5;
+                            margin-top:7px;
+                        ">
+                            경기당 평균 {avg_goal_diff:+.2f}골
+                        </div>
+                    </div>
+                    """,
+                )
 
 with right:
     with st.container(border=True):
