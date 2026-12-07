@@ -158,6 +158,10 @@ if "change_my_team" not in st.session_state:
     st.session_state.change_my_team = False
 
 
+from common.session import restore_login
+if restore_login():
+    st.switch_page('pages/myteam.py')
+
 # 좌우 화면 분할
 left, right = st.columns(
     [1.25, 1],
@@ -219,6 +223,7 @@ with right:
 
                 if user:
                     # 로그인 사용자 정보 저장
+                    st.session_state.pop('_explicit_logout',None)
                     st.session_state.login_user = user
                     st.session_state.nickname = user["nickname"]
 

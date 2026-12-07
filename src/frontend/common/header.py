@@ -6,6 +6,8 @@ from common.session import (
 )
 
 def show_header(show_monitor=True):
+    from common.session import persist_login
+    persist_login()
 
     cols = st.columns(
         [3.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2.5]

@@ -177,7 +177,7 @@ export default function App() {
     {error&&<p role="alert" className="mb-4 rounded-lg bg-red-50 p-4 text-[15.246px] text-red-700">{error}</p>}
     {recentFormError&&<p role="status" className="mb-4 rounded-lg bg-[#223126] p-4 text-[15.246px] text-[#c5ff59]">{recentFormError}</p>}
     {loading&&<p role="status" className="mb-5">화면 데이터를 불러오고 있습니다.</p>}
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,calc((100%_-_1.5rem)*2/3_+_1cm))_minmax(0,1fr)]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,calc(66.666%_-_1rem_+_1cm))_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-5">
         <section className="min-h-[165px] rounded-2xl bg-[#171f26] px-6 py-5 text-white" aria-label="주요 경기">
           {hasMatches ? <><div className="flex flex-wrap items-center gap-x-12 gap-y-2 border-b border-white/15 pb-0 text-[13.068px] text-[#a7b5bd]"><span className="text-[26.136px] font-semibold tracking-wide">PREMIER LEAGUE</span><span>프리미어리그 · {match.date} {match.time} · {match.venue || "경기 전"}</span></div>

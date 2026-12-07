@@ -9,6 +9,46 @@ SESSION_TIMEOUT = 600
 # 로그아웃 전 경고 기준 (초)
 WARNING_TIME = 60
 
+def clear_login_cookie():
+    st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
+
+def restore_login():
+    if st.session_state.get('_explicit_logout'):
+        clear_login_cookie()
+        return False
+    if st.session_state.get('login_user'):
+        return False
+    token=st.context.cookies.get('football_login')
+    if not token:return False
+    from src.backend.core.vote_token import identify
+    from src.backend.database.db import _get_database_url
+    from fastapi import HTTPException
+    import psycopg
+    try:
+        user_id=identify('Bearer '+token)
+        with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
+            user=conn.execute('SELECT user_id,username,nickname,my_team_external_id FROM users WHERE user_id=%s',(user_id,)).fetchone()
+        if not user:return False
+    except HTTPException:
+        clear_login_cookie();return False
+    except psycopg.Error:
+        return False
+    st.session_state.login_user={'user_id':str(user[0]),'username':user[1],'nickname':user[2]}
+    st.session_state.nickname=user[2]
+    st.session_state.my_team_external_id=user[3]
+    st.session_state.guest=False
+    st.session_state.last_activity=time.time()
+    return True
+
+def persist_login():
+    restore_login()
+    user=st.session_state.get('login_user')
+    if not user:return
+    from src.backend.core.vote_token import issue_ticket
+    import json
+    token=json.dumps(issue_ticket(user['user_id']))
+    st.html("""<script>document.cookie='football_login='+TOKEN+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');</script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
+
 
 def init_session_timer():
     """로그인 성공 시 타이머 초기화"""
@@ -39,6 +79,8 @@ def get_remaining_time():
 def logout_user():
     """로그아웃 및 세션 초기화"""
 
+    st.session_state['_explicit_logout']=True
+    clear_login_cookie()
     st.session_state.login_user = None
     st.session_state.nickname = None
     st.session_state.my_team_external_id = None
