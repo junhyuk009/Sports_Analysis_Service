@@ -273,7 +273,7 @@ activity_component = st.components.v2.component(
     js=ACTIVITY_JS
 )
 
-
+@st.fragment          # [추가] 활동 감지 rerun 이 타이머 부분만 다시 실행 (페이지 전체 X)
 def show_activity_monitor():
     """로그인 회원의 활동 감지 및 타이머 표시"""
 
