@@ -31,6 +31,14 @@ class LoginRestartTest(TestCase):
         self.assertFalse(self.session.restore_login())
         self.session.st.html.assert_called_once()
 
+    def test_previous_run_clears_guest_and_user_state(self):
+        self.state.update(_ui_server_instance='old', guest=True, login_user={'user_id': 'old'})
+        with patch.object(self.session, 'login_server_instance', return_value='new'):
+            self.session.reset_previous_server_session()
+        self.assertNotIn('guest', self.state)
+        self.assertNotIn('login_user', self.state)
+        self.assertTrue(self.state['_explicit_logout'])
+
     def test_refresh_in_same_run_restores_login(self):
         self.session.st.context = SimpleNamespace(cookies={'football_login': 'current:ticket'})
         with patch.object(self.session, 'login_server_instance', return_value='current'), \

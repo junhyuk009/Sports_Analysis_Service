@@ -52,7 +52,8 @@ def show_header(show_monitor=True):
     # Browsers reopen the previous URL after the local server restarts.
     # Require a login or an explicitly selected guest session before rendering it.
     if not st.session_state.get('login_user') and not st.session_state.get('guest'):
-        st.switch_page('app.py')
+        from common.session import redirect_to_login
+        redirect_to_login()
 
     cols = st.columns(
         [3.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2.5]

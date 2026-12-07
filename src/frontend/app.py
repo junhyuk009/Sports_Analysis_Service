@@ -31,6 +31,14 @@ st.set_page_config(
 
 hide_sidebar() # 사이드바 숨김
 
+from common.session import clear_login_cookie, watch_server_restart
+if st.query_params.get('restart') == '1':
+    st.session_state.clear()
+    st.session_state['_explicit_logout'] = True
+    clear_login_cookie()
+    st.query_params.clear()
+watch_server_restart()
+
 @st.dialog("회원가입")
 def signup_dialog():
 

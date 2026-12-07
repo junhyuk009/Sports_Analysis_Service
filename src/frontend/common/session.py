@@ -19,6 +19,55 @@ def login_server_instance():
 def clear_login_cookie():
     st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
 
+
+def reset_previous_server_session():
+    instance = login_server_instance()
+    previous = st.session_state.get('_ui_server_instance')
+    st.session_state['_ui_server_instance'] = instance
+    if previous is not None and previous != instance:
+        st.session_state.clear()
+        st.session_state['_ui_server_instance'] = instance
+        st.session_state['_explicit_logout'] = True
+        clear_login_cookie()
+
+
+def redirect_to_login():
+    """Replace the old tab URL as well as the Streamlit page/session."""
+    st.session_state.clear()
+    st.session_state['_explicit_logout'] = True
+    clear_login_cookie()
+    st.html('''<script>
+      window.location.replace('/');
+    </script>''', unsafe_allow_javascript=True)
+    st.stop()
+
+
+def watch_server_restart():
+    # A disconnected Streamlit tab can keep its old DOM without running Python.
+    # Watch only local health; no Goal API or database calls are made here.
+    st.html('''<script>
+    if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+        && !window.__footballRestartWatcher) {
+      window.__footballRestartWatcher = {disconnected:false, checking:false};
+      window.setInterval(async () => {
+        const state = window.__footballRestartWatcher;
+        if (state.checking) return;
+        state.checking = true;
+        try {
+          const response = await fetch('/_stcore/health', {
+            cache:'no-store', signal:AbortSignal.timeout(1500)
+          });
+          if (!response.ok) throw new Error('not ready');
+          if (state.disconnected) {
+            document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
+            window.location.replace('/?restart=1');
+          }
+        } catch (_) { state.disconnected = true; }
+        finally { state.checking = false; }
+      }, 2000);
+    }
+    </script>''', unsafe_allow_javascript=True)
+
 def restore_login():
     if st.session_state.get('_explicit_logout'):
         clear_login_cookie()
@@ -52,6 +101,8 @@ def restore_login():
     return True
 
 def persist_login():
+    watch_server_restart()
+    reset_previous_server_session()
     restore_login()
     user=st.session_state.get('login_user')
     if not user:return
