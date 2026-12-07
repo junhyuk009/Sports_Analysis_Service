@@ -19,7 +19,17 @@ st.set_page_config(
 show_header()
 hide_sidebar()
 
-st.title("Match Information")
+title_col, button_col = st.columns([7, 1])
+with title_col:
+    st.title("Match Information")
+with button_col:
+    if st.button(
+        "경기일정으로 돌아가기",
+        icon=":material/arrow_back:",
+        use_container_width=True
+    ):
+        st.session_state["league_view"] = "일정"
+        st.switch_page("pages/league.py")
 
 
 # CSS 파일을 불러와 경기 통계 그래프에 적용
@@ -493,15 +503,16 @@ def show_match_info():
         else:
             st.info("경기 통계 정보가 없습니다.")
 
-        st.divider()
 
         # 경기일정 페이지로 이동
-        if st.button(
-            "경기일정으로 돌아가기",
-            use_container_width=True
-        ):
-            st.session_state["league_view"] = "일정"
-            st.switch_page("pages/league.py")
+        # [삭제예정]
+        # st.divider()
+        # if st.button(
+        #         "경기일정으로 돌아가기",
+        #         use_container_width=True
+        # ):
+        #     st.session_state["league_view"] = "일정"
+        #     st.switch_page("pages/league.py")
 
 
 # 경기 상세 정보 화면 실행
