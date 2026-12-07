@@ -1,0 +1,185 @@
+/* ==============================
+   경기 통계 전체 영역
+============================== */
+
+.match-stats {
+    width: 90%;
+    padding: 10px 5px;
+    margin: 0 auto;
+}
+
+
+/* ==============================
+   HOME / AWAY 제목
+============================== */
+
+.match-stats-header {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    margin-bottom: 20px;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+.home-label {
+    color: #3498db;
+    text-align: left;
+}
+
+.away-label {
+    color: #f39c12;
+    text-align: right;
+}
+
+
+/* ==============================
+   통계 한 줄 영역
+============================== */
+
+.match-stat-row {
+    width: 100%;
+    margin-bottom: 18px;
+}
+
+
+/* ==============================
+   통계 수치 및 이름
+============================== */
+
+.match-stat-values {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    margin-bottom: 9px;
+}
+
+.match-stat-home-value {
+    color: #3498db;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: left;
+}
+
+.match-stat-away-value {
+    color: #f39c12;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: right;
+}
+
+.match-stat-name {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: center;
+}
+
+
+/* ==============================
+   좌우 막대그래프 영역
+============================== */
+
+.match-stat-bars {
+    display: grid;
+    grid-template-columns: 1fr 3px 1fr;
+    align-items: center;
+    width: 100%;
+    height: 12px;
+}
+
+
+/* ==============================
+   HOME 막대 영역
+============================== */
+
+.match-stat-home-track {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    width: 100%;
+    height: 10px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 5px 0 0 5px;
+    overflow: hidden;
+}
+
+.match-stat-home-bar {
+    height: 100%;
+    background-color: #3498db;
+    border-radius: 5px 0 0 5px;
+    transition: width 0.4s ease;
+}
+
+
+/* ==============================
+   AWAY 막대 영역
+============================== */
+
+.match-stat-away-track {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    width: 100%;
+    height: 10px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 0 5px 5px 0;
+    overflow: hidden;
+}
+
+.match-stat-away-bar {
+    height: 100%;
+    background-color: #f39c12;
+    border-radius: 0 5px 5px 0;
+    transition: width 0.4s ease;
+}
+
+
+/* ==============================
+   중앙 기준선
+============================== */
+
+.match-stat-center-line {
+    width: 3px;
+    height: 14px;
+    background-color: #aaaaaa;
+    border-radius: 2px;
+}
+
+
+/* ==============================
+   통계 정보가 없을 때
+============================== */
+
+.match-stats-empty {
+    padding: 20px;
+    color: #999999;
+    text-align: center;
+    font-size: 14px;
+}
+
+
+/* ==============================
+   모바일 화면 대응
+============================== */
+
+@media screen and (max-width: 520px) {
+
+    .match-stats {
+        padding: 15px 5px;
+    }
+
+    .match-stat-name {
+        font-size: 12px;
+    }
+
+    .match-stat-home-value,
+    .match-stat-away-value {
+        font-size: 12px;
+    }
+
+    .match-stat-row {
+        margin-bottom: 18px;
+    }
+
+}
