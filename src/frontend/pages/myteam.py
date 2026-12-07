@@ -1,6 +1,7 @@
 import streamlit as st
 import html
 
+from pathlib import Path
 from common.header import show_header
 from common.style import hide_sidebar
 from common.myteam_data import (
@@ -19,6 +20,24 @@ from common.myteam_data import (
 
 show_header()
 hide_sidebar()
+
+# CSS 파일 적용
+CSS_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "styles"
+    / "my_team.css"
+)
+
+if CSS_PATH.exists():
+    with open(CSS_PATH, "r", encoding="utf-8") as file:
+        css = file.read()
+
+    st.markdown(
+        f"<style>{css}</style>",
+        unsafe_allow_html=True
+    )
+else:
+    st.warning(f"CSS 파일을 찾을 수 없습니다: {CSS_PATH}")
 
 st.set_page_config(
     page_title="축구 승부 예측 서비스",
@@ -184,10 +203,43 @@ def show_team_select(user_id, my_team_id):
 
 # 팀 기본 정보 표시
 def show_team_info(team_info, team_id):
-    with st.container(border=True):
-        st.write("MY CLUB / PREMIER LEAGUE")
+    cheer_info = get_team_cheer_info(team_id)
 
-        cheer_info = get_team_cheer_info(team_id)
+    primary_color = "#FFFFFF"
+
+    if cheer_info:
+        primary_color = str(cheer_info[3] or "#FFFFFF")
+
+        if (
+            len(primary_color) != 7
+            or not primary_color.startswith("#")
+            or any(
+                char not in "0123456789abcdefABCDEF"
+                for char in primary_color[1:]
+            )
+        ):
+            primary_color = "#FFFFFF"
+
+    with st.container(
+        border=True,
+        key="my-club-card"
+    ):
+        # 팀 고유 색상을 CSS 변수로 전달
+        st.markdown(
+            f"""
+            <style>
+            .st-key-my-club-card {{
+                --team-primary-color: {primary_color};
+            }}
+            </style>
+            """,
+            unsafe_allow_html=True
+        )
+
+        st.markdown(
+            '<div class="my-club-title">MY CLUB / PREMIER LEAGUE</div>',
+            unsafe_allow_html=True
+        )
 
         info_col, cheer_col, detail_col = st.columns([1, 5, 1])
 
@@ -206,27 +258,11 @@ def show_team_info(team_info, team_id):
         with cheer_col:
             if cheer_info:
                 cheer_message = html.escape(str(cheer_info[2]))
-                primary_color = str(cheer_info[3] or "#FFFFFF")
-
-                if (
-                    len(primary_color) != 7
-                    or not primary_color.startswith("#")
-                    or any(char not in "0123456789abcdefABCDEF" for char in primary_color[1:])
-                ):
-                    primary_color = "#FFFFFF"
 
                 st.markdown(
                     f"""
-                    <div style="
-                        display:flex;
-                        align-items:center;
-                        justify-content:center;
-                        height:180px;
-                        text-align:center;
-                        font-size:40px;
-                        font-weight:bold;
-                        color:{primary_color};
-                    ">
+                    <div class="team-cheer-message"
+                         style="color:{primary_color};">
                         {cheer_message}
                     </div>
                     """,
@@ -236,12 +272,15 @@ def show_team_info(team_info, team_id):
                 st.write("응원 문구 정보가 없습니다.")
 
         with detail_col:
-            st.header(
-                f"{team_info.get('founded', '정보 없음')}"
+            st.markdown(
+                f'<div class="team-founded">{team_info.get("founded", "정보 없음")}</div>',
+                unsafe_allow_html=True
             )
+
             st.write(
                 f"{team_info.get('venueCity', '정보 없음')}"
             )
+
             st.write(
                 f"{team_info.get('venueName', '정보 없음')}"
             )
@@ -249,18 +288,18 @@ def show_team_info(team_info, team_id):
 
 # 팀 시즌 성적 표시
 def show_team_standing(team_id):
-    with st.container(border=True):
-        st.subheader("팀 시즌 성적")
+    st.subheader("팀 시즌 성적")
 
-        team_standing = get_team_standing(team_id)
+    team_standing = get_team_standing(team_id)
 
-        if not team_standing:
-            st.warning("팀 시즌 성적을 불러오지 못했습니다.")
-            return
+    if not team_standing:
+        st.warning("팀 시즌 성적을 불러오지 못했습니다.")
+        return
 
-        rank_col, points_col, recent_col = st.columns(3)
+    rank_col, points_col, recent_col = st.columns(3)
 
-        with rank_col:
+    with rank_col:
+        with st.container(border=True, key="standing-rank-card"):
             st.metric(
                 "리그 순위",
                 f"{team_standing['position']}위"
@@ -268,7 +307,8 @@ def show_team_standing(team_id):
                 else "정보 없음"
             )
 
-        with points_col:
+    with points_col:
+        with st.container(border=True, key="standing-points-card"):
             st.metric(
                 "승점",
                 team_standing["points"]
@@ -283,7 +323,8 @@ def show_team_standing(team_id):
                 f"{team_standing['lost']}패"
             )
 
-        with recent_col:
+    with recent_col:
+        with st.container(border=True, key="standing-recent-card"):
             recent_results = get_recent_five_results(team_id)
 
             st.write("최근 5경기")
@@ -317,7 +358,7 @@ def show_team_standing(team_id):
 
 # 다가오는 경기 표시
 def show_upcoming_matches(team_id):
-    with st.container(border=True):
+    with st.container(border=True, key="schedule-card"):
         st.subheader("경기 일정")
 
         upcoming_matches = get_upcoming_fixtures(team_id)
@@ -352,7 +393,7 @@ def show_upcoming_matches(team_id):
 
 # EPL 실시간 경기 표시
 def show_live_matches():
-    with st.container(border=True):
+    with st.container(border=True, key="live-matches-card"):
         st.subheader("실시간 경기")
 
         live_matches = get_live_matches()
@@ -365,7 +406,7 @@ def show_live_matches():
 
         else:
             for match in live_matches:
-                with st.container(border=True):
+                with st.container(border=True, key=f"live-match-{match.get('id', match.get('homeTeam', 'unknown'))}"):
                     minute = match.get("minute")
 
                     if minute is not None:
@@ -401,9 +442,8 @@ def show_live_matches():
                             f"**{match.get('awayTeam') or '정보 없음'}**"
                         )
 
-        # 경기 유무와 관계없이 항상 표시
         if st.button(
-            "실시간 중계 페이지 이동",
+            "실시간 텍스트 중계 보기 →",
             key="go_live_page",
             use_container_width=True
         ):
@@ -413,7 +453,7 @@ def show_live_matches():
 
 # EPL 전체 순위 표시
 def show_league_table(team_id):
-    with st.container(border=True):
+    with st.container(border=True, key="league-table-card"):
         title_col, button_col = st.columns([2, 1.5])
 
         with title_col:
@@ -465,7 +505,7 @@ def show_league_table(team_id):
             }
 
             .league-table .my-team {
-                background-color: rgba(50, 130, 220, 0.20);
+                background-color: rgba(50, 130, 130, 0.20);
                 font-weight: bold;
             }
 
@@ -518,7 +558,6 @@ def show_league_table(team_id):
 
 # 게스트 화면
 if is_guest or not login_user:
-    with st.container(border=True):
         st.title("MY TEAM")
         st.warning("MY TEAM은 로그인 이후에 사용가능합니다")
 
@@ -558,7 +597,10 @@ else:
     title_col, change_col = st.columns([0.8, 0.2])
 
     with title_col:
-        st.write("MY TEAM")
+        st.markdown(
+            '<div class="my-team-title">MY TEAM</div>',
+            unsafe_allow_html=True
+        )
         st.subheader("내 팀 응원하기")
         st.caption(
             f"{nickname}님, 오늘도 응원팀과 함께 뜨겁게."
