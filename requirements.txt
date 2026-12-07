@@ -16,3 +16,4 @@ psycopg[binary]>=3.2,<4
 streamlit==1.66.1
 openai>=3.45,<4
 apscheduler>=3.10,<4
+yt-dlp==2026.11.23

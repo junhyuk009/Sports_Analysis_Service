@@ -4,6 +4,7 @@ __pycache__/
 .env
 .idea/
 .pytest_cache/
+<<<<<<< HEAD
 *.md
 /docs
 /test
@@ -20,3 +21,5 @@ src/backend/logic/prediction/artifacts/features.csv
 !src/backend/logic/prediction/data/combined/
 !src/backend/logic/prediction/data/combined/all_matches.csv
 !src/backend/logic/prediction/README.md
+=======
+>>>>>>> 7a6aa759aa68a7580a7cd6f0e71b407937c8b4c9

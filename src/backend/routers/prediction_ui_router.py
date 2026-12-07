@@ -25,14 +25,13 @@ def db_data():
     try:url=_get_database_url()
     except ValueError:return [],[],{}
     with psycopg.connect(url,connect_timeout=8) as conn:
-        rows=conn.execute('SELECT m.match_id,m.match_datetime,m.status,h.team_name_en,a.team_name_en FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_datetime>=CURRENT_TIMESTAMP ORDER BY m.match_datetime LIMIT 200').fetchall()
+        rows=conn.execute('SELECT m.match_id,m.match_datetime,m.status,h.team_name_en,a.team_name_en,m.score FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id ORDER BY m.match_datetime').fetchall()
         ranking=conn.execute('SELECT u.nickname,SUM(p.amount) FROM point_history p JOIN users u ON u.user_id=p.user_id GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7').fetchall()
         badges={goal.canonical_team(n):{'image':image,'teamId':tid} for tid,n,image in conn.execute('SELECT team_id,team_name_en,image FROM teams')}
     fixtures=[]
-    for mid,dt,status,home,away in rows:
+    for mid,dt,status,home,away,score in rows:
         local=dt.astimezone(ZoneInfo('Asia/Seoul'))
-        if status in ['FINISHED','LIVE','POSTPONED','CANCELLED']:continue
-        fixtures.append({'id':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'homeName':goal.canonical_team(home or ''),'awayName':goal.canonical_team(away or ''),'venue':'','win':0,'draw':0})
+        fixtures.append({'id':mid,'status':status,'score':score,'closed':dt<=datetime.now(dt.tzinfo) or status in ['FINISHED','LIVE','POSTPONED','CANCELLED'],'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'homeName':goal.canonical_team(home or ''),'awayName':goal.canonical_team(away or ''),'venue':'','win':0,'draw':0})
     return fixtures,[[n,f'{int(p):,}'] for n,p in ranking],badges
 
 @prediction_ui_router.get('/api/ui/data')
@@ -109,3 +108,13 @@ def monthly_ranking():
             JOIN users u ON u.user_id=p.user_id WHERE p.created_at >= %s AND p.created_at < %s
             GROUP BY u.user_id,u.nickname ORDER BY SUM(p.amount) DESC,u.nickname LIMIT 7''',(start,end)).fetchall()
     return {'month':start.strftime('%Y-%m'),'ranking':[[name,f'{int(points):,}'] for name,points in rows]}
+
+@prediction_ui_router.get('/api/ui/fixtures')
+async def fixtures_for_day(date: str):
+    from datetime import date as Date
+    from src.backend.logic.league_logic import get_fixtures
+    try:day=Date.fromisoformat(date)
+    except ValueError:raise HTTPException(422,'Invalid date')
+    await get_fixtures(date_from=day,date_to=day,refresh=False)
+    fixtures,_,_=db_data()
+    return {'fixtures':[row for row in fixtures if row['date']==date]}
