@@ -105,13 +105,18 @@ with st.container(border=True):
             st.title(team_name_en.upper())
             st.caption(team_name)
     with h_right:
-        fav = str(st.session_state.get('my_team_external_id')) == str(team_id)
-        if fav and st.session_state.get('login_user'):
-            st.badge('나의 응원팀',icon=":material/check:", color='yellow')
-        elif st.session_state.get('login_user'):
-            st.badge('다른 팀을 응원 중 입니다.', color='orange')
+        login_user = st.session_state.get('login_user')
+        my_team_id = st.session_state.get('my_team_external_id')
+        if not login_user:
+            st.badge('로그인이 필요한 기능입니다', icon=':material/lock:', color='red')
+
+        elif my_team_id is None:
+            st.badge('MY TEAM을 설정해주세요', icon=':material/info:', color='blue')
+
+        elif str(my_team_id) == str(team_id):
+            st.badge('나의 응원팀', icon=':material/check:', color='yellow')
         else:
-            st.badge('로그인 후 사용 가능', color='red')
+            st.badge('다른 팀을 응원 중입니다', color='orange')
 
         metric_a, metric_b = st.columns(2)
         metric_a.metric('리그 순위', ranking.get('position', '-') if ranking else '-')
