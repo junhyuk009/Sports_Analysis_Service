@@ -1,0 +1,65 @@
+
+/* 상단 로고 */
+.header-logo {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.logo-main {
+    color: #FFFFFF;
+    font-size: 30px;
+    font-weight: 1000;
+    letter-spacing: 1px;
+}
+
+.logo-sub {
+    color: #C7FF4A;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+/* 상단 네비게이션 기본 스타일 */
+a[data-testid="stPageLink-NavLink"] {
+    border-radius: 8px;
+    padding: 8px 10px;
+    transition: background-color 0.2s ease;
+}
+
+/* 선택된 페이지 배경 */
+.st-key-header-nav-my-team-active a,
+.st-key-header-nav-league-active a,
+.st-key-header-nav-live-active a,
+.st-key-header-nav-ai-search-active a,
+.st-key-header-nav-prediction-active a {
+    background-color: #20352A !important;
+    border: 1px solid #365541 !important;
+    border-radius: 8px !important;
+}
+
+/* 선택된 페이지 글자 */
+.st-key-header-nav-my-team-active a,
+.st-key-header-nav-my-team-active a p,
+.st-key-header-nav-my-team-active a span,
+.st-key-header-nav-league-active a,
+.st-key-header-nav-league-active a p,
+.st-key-header-nav-league-active a span,
+.st-key-header-nav-live-active a,
+.st-key-header-nav-live-active a p,
+.st-key-header-nav-live-active a span,
+.st-key-header-nav-ai-search-active a,
+.st-key-header-nav-ai-search-active a p,
+.st-key-header-nav-ai-search-active a span,
+.st-key-header-nav-prediction-active a,
+.st-key-header-nav-prediction-active a p,
+.st-key-header-nav-prediction-active a span {
+    color: #C7FF4A !important;
+    font-weight: 700 !important;
+}
+
+/* 선택되지 않은 페이지 마우스 오버 */
+a[data-testid="stPageLink-NavLink"]:hover {
+    background-color: #1B2922 !important;
+}
