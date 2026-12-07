@@ -63,11 +63,11 @@ team_name = team.get('team_name_ko') or team.get('team_name_en') or '팀 정보'
 team_name_en = team.get('team_name_en') or team_name
 team_image = team.get('image')
 
-col1, col2 = st.columns([16, 1])
+col1, col2 = st.columns([13, 1])
 with col1:
     st.title(f"{team_name_en} 상세정보")
 with col2:
-    if st.button('← 리그 & 팀'):
+    if st.button('리그 & 팀', icon=":material/arrow_back:", use_container_width=True):
         st.switch_page('pages/league.py')
 
 def normalize_name(name):
