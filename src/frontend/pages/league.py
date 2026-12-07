@@ -16,6 +16,12 @@ from common.style import hide_sidebar
 show_header() # 상단 바
 hide_sidebar() # 사이드바 숨김
 
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide"
+)
+
 st.title("League & Rank")
 
 
