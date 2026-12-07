@@ -1,3 +1,4 @@
+
 # streamlit 실행 및 login, signup 기능
 # python -m streamlit run src/frontend/app.py
 
@@ -22,6 +23,9 @@ from src.backend.database.db import DATABASE_URL, SQL_DIR
 # 프리미어리그 로고이미지 경로 설정
 IMAGE_PATH = Path(__file__).resolve().parent / "image" / "Premier-League-Transparent-Free-PNG.png"
 
+# CSS 파일 경로
+CSS_PATH = Path(__file__).resolve().parent / "styles" / "login.css"
+
 # Streamlit 기본 설정
 st.set_page_config(
     page_title="축구 승부 예측 서비스",
@@ -29,15 +33,28 @@ st.set_page_config(
     layout="wide"
 )
 
-hide_sidebar() # 사이드바 숨김
+hide_sidebar()  # 사이드바 숨김
+
+# CSS 적용
+if CSS_PATH.exists():
+    with open(CSS_PATH, "r", encoding="utf-8") as file:
+        css = file.read()
+
+    st.markdown(
+        f"<style>{css}</style>",
+        unsafe_allow_html=True
+    )
 
 from common.session import clear_login_cookie, watch_server_restart
+
 if st.query_params.get('restart') == '1':
     st.session_state.clear()
     st.session_state['_explicit_logout'] = True
     clear_login_cookie()
     st.query_params.clear()
+
 watch_server_restart()
+
 
 @st.dialog("회원가입")
 def signup_dialog():
@@ -167,8 +184,10 @@ if "change_my_team" not in st.session_state:
 
 
 from common.session import restore_login
+
 if restore_login():
     st.switch_page('pages/myteam.py')
+
 
 # 좌우 화면 분할
 left, right = st.columns(
@@ -176,113 +195,132 @@ left, right = st.columns(
     gap="large"
 )
 
+
 # 왼쪽 : 서비스 소개
 with left:
-    st.caption("YOUR CLUB. YOUR GAME.")
+    st.markdown(
+        '<p class="home-neon-text">YOUR CLUB. YOUR GAME.</p>',
+        unsafe_allow_html=True
+    )
+
     st.title("경기가 끝나도,")
     st.title("우리의 축구는 계속된다.")
+
     st.write(
         "내 팀의 소식부터 경기 예측까지, "
         "축구의 모든 순간을 함께하세요."
     )
-    # st.write("")
-    st.subheader("THIS IS YOUR HOME.")
+
+    st.markdown(
+        '<p class="home-main-text">THIS IS YOUR HOME.</p>',
+        unsafe_allow_html=True
+    )
+
     st.write("PREMIER LEAGUE")
+
     st.image(
         str(IMAGE_PATH),
-        width= 400,
+        width=400,
         use_container_width=False
     )
 
+
 # 오른쪽 : 로그인 UI
 with right:
-    st.caption("KICK OFF")
-    st.header("반가워요, 축구 팬!")
-    st.caption("로그인하고 축구의 모든 순간을 즐겨보세요.")
+    with st.container(key="login-card"):
 
-    # 로그인 입력
-    with st.form("login_form"):
-        username = st.text_input(
-            "아이디",
-            placeholder="아이디를 입력하세요"
+        st.markdown(
+            '<p class="kick-off-text">KICK OFF</p>',
+            unsafe_allow_html=True
         )
 
-        password = st.text_input(
-            "비밀번호",
-            type="password",
-            placeholder="비밀번호를 입력하세요"
-        )
+        st.header("반가워요, 축구 팬!")
+        st.caption("로그인하고 축구의 모든 순간을 즐겨보세요.")
 
-        login_btn = st.form_submit_button(
-            "로그인",
-            use_container_width=True
-        )
+        # 로그인 입력
+        with st.form("login_form"):
+            username = st.text_input(
+                "아이디",
+                placeholder="아이디를 입력하세요"
+            )
 
-    # 로그인 버튼 이벤트
-    if login_btn:
-        if not username.strip() or not password:
-            st.warning("아이디와 비밀번호를 확인해주세요.")
-        else:
-            try:
-                user = login_user(
-                    username.strip(),
-                    password
-                )
+            password = st.text_input(
+                "비밀번호",
+                type="password",
+                placeholder="비밀번호를 입력하세요"
+            )
 
-                if user:
-                    # 로그인 사용자 정보 저장
-                    st.session_state.pop('_explicit_logout',None)
-                    st.session_state.login_user = user
-                    st.session_state.nickname = user["nickname"]
+            login_btn = st.form_submit_button(
+                "로그인",
+                use_container_width=True
+            )
 
-                    # 회원 로그인 상태 설정
-                    st.session_state.guest = False
-                    st.session_state.change_my_team = False
+        # 로그인 버튼 이벤트
+        if login_btn:
+            if not username.strip() or not password:
+                st.warning("아이디와 비밀번호를 확인해주세요.")
 
-                    # DB에서 기존 MY TEAM ID 조회
-                    my_team_id = get_my_team_external_id(user["user_id"])
-
-                    # 세션에 MY TEAM ID 저장
-                    st.session_state.my_team_external_id = my_team_id
-
-                    # MY TEAM 페이지 이동
-                    st.switch_page("pages/myteam.py")
-
-                else:
-                    st.error(
-                        "아이디 또는 비밀번호가 올바르지 않습니다."
+            else:
+                try:
+                    user = login_user(
+                        username.strip(),
+                        password
                     )
 
-            except Exception as e:
-                st.error(f"로그인 처리 오류: {e}")
+                    if user:
+                        # 로그인 사용자 정보 저장
+                        st.session_state.pop('_explicit_logout', None)
+                        st.session_state.login_user = user
+                        st.session_state.nickname = user["nickname"]
 
-    # 비회원 / 회원가입 버튼
-    col1, col2 = st.columns(2)
+                        # 회원 로그인 상태 설정
+                        st.session_state.guest = False
+                        st.session_state.change_my_team = False
 
-    with col1:
-        if st.button(
-            "비회원 로그인",
-            use_container_width=True
-        ):
-            st.session_state.login_user = None
-            st.session_state.nickname = None
-            st.session_state.my_team_external_id = None
-            st.session_state.guest = True
-            st.session_state.change_my_team = False
+                        # DB에서 기존 MY TEAM ID 조회
+                        my_team_id = get_my_team_external_id(user["user_id"])
 
-            st.switch_page("pages/league.py")
+                        # 세션에 MY TEAM ID 저장
+                        st.session_state.my_team_external_id = my_team_id
 
-    with col2:
-        if st.button(
-            "회원가입",
-            use_container_width=True
-        ):
-            signup_dialog()
+                        # MY TEAM 페이지 이동
+                        st.switch_page("pages/myteam.py")
 
-    # 기타 안내
-    st.write("")
-    st.caption("아이디 찾기  |  비밀번호 찾기")
-    st.caption(
-        "※ 아이디 및 비밀번호 찾기는 추후 구현 예정입니다."
-    )
-    st.caption("회원 가입시 인증 추가 // 보완점")
+                    else:
+                        st.error(
+                            "아이디 또는 비밀번호가 올바르지 않습니다."
+                        )
+
+                except Exception as e:
+                    st.error(f"로그인 처리 오류: {e}")
+
+        # 비회원 / 회원가입 버튼
+        col1, col2 = st.columns(2)
+
+        with col1:
+            if st.button(
+                "비회원 로그인",
+                use_container_width=True
+            ):
+                st.session_state.login_user = None
+                st.session_state.nickname = None
+                st.session_state.my_team_external_id = None
+                st.session_state.guest = True
+                st.session_state.change_my_team = False
+
+                st.switch_page("pages/league.py")
+
+        with col2:
+            if st.button(
+                "회원가입",
+                use_container_width=True
+            ):
+                signup_dialog()
+
+        # 기타 안내
+        st.write("")
+        st.caption("아이디 찾기  |  비밀번호 찾기")
+        st.caption(
+            "※ 아이디 및 비밀번호 찾기는 추후 구현 예정입니다."
+        )
+        st.caption("회원 가입시 인증 추가 // 보완점")

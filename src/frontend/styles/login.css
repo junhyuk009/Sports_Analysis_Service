@@ -1,0 +1,49 @@
+
+/* 메인 화면 형광색 문구 */
+.home-neon-text {
+    color: #C7FF4A;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: 1.5px;
+}
+
+/* 메인 화면 형광색 문구 */
+.home-main-text {
+    color: #C7FF4A;
+    font-size: 70px !important;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    line-height: 1.4;
+}
+
+/* KICK OFF */
+.kick-off-text {
+    color: #C7FF4A;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+/* 오른쪽 로그인 컨테이너 */
+.st-key-login-card {
+    background-color: #151C24;
+    border: 1px solid #303D49;
+    border-radius: 18px;
+    padding: 35px;
+}
+
+/* 로그인 버튼 */
+.st-key-login-card [data-testid="stFormSubmitButton"] button,
+.st-key-login-card [data-testid="stFormSubmitButton"] button p {
+    background-color: #C7FF4A !important;
+    color: #0B0F12 !important;
+    border: 1px solid #C7FF4A !important;
+    font-weight: 800 !important;
+}
+
+/* 로그인 버튼 호버 */
+.st-key-login-card [data-testid="stFormSubmitButton"] button:hover {
+    background-color: #D7FF78 !important;
+    border-color: #D7FF78 !important;
+    color: #0B0F12 !important;
+}
