@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import html
+from pathlib import Path
 import re
 
 import requests
@@ -12,14 +13,22 @@ from common.header import show_header
 from common.style import hide_sidebar
 from src.backend.database.db import select_teams
 
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide",
+)
+
 show_header()  # 상단 바
 hide_sidebar()  # 사이드바 숨김
 
-# 표 헤더 글자 세로 줄바꿈 방지 (순위/도움/평점 등)
-st.markdown(
-    "<style>table { width: 100%; } table th { white-space: nowrap; }</style>",
-    unsafe_allow_html=True,
-)
+# AI 검색 전용 CSS 로드 (src/frontend/styles/ai_search_ui.css)
+AI_CSS_PATH = Path(__file__).resolve().parents[1] / "styles" / "ai_search_ui.css"
+if AI_CSS_PATH.exists():
+    st.markdown(
+        f"<style>{AI_CSS_PATH.read_text(encoding='utf-8')}</style>",
+        unsafe_allow_html=True,
+    )
 
 MAX_QUESTION_LEN = 200
 HISTORY_PAGE_SIZE = 3
@@ -243,7 +252,7 @@ def render_team_selector(my_team_id: str | None) -> str | None:
         st.session_state.ai_last_my_team_id = my_team_id
         st.session_state.ai_selected_team_id = my_team_id if my_team_id in team_options else None
 
-    sel_col, info_col = st.columns([2, 5], vertical_alignment="center")
+    sel_col, info_col = st.columns([2, 5], vertical_alignment="top")
     with sel_col:
         selected_team_id = st.selectbox(
             "팀 선택",
@@ -274,23 +283,26 @@ def render_team_selector(my_team_id: str | None) -> str | None:
                 else ""
             )
             if st_row and st_row.get("position") is not None:
-                stat_text = (
-                    f"현재 <b>{st_row.get('position')}위</b> · 승점 <b>{st_row.get('points', '-')}점</b> "
-                    f"({st_row.get('played', 0)}경기 {st_row.get('won', 0)}승 "
-                    f"{st_row.get('draw', 0)}무 {st_row.get('lost', 0)}패)"
+                stat_html = (
+                    f'<span class="ai-rank-badge">{st_row.get("position")}위</span>'
+                    f'<span class="ai-team-meta">승점 <b style="color:#EDF2F3;">{st_row.get("points", "-")}점</b> '
+                    f'· {st_row.get("played", 0)}경기 {st_row.get("won", 0)}승 '
+                    f'{st_row.get("draw", 0)}무 {st_row.get("lost", 0)}패</span>'
                 )
             else:
-                stat_text = "2026-2027 Premier League"
+                stat_html = '<span class="ai-team-meta">2026-2027 Premier League</span>'
 
             st.markdown(
-                f'<div style="display:flex; align-items:center; gap:10px; font-size:14px; color:#d0d7de; padding-left:4px;">'
-                f'{logo_html}<span><b>{html.escape(selected_team_name)}</b> &nbsp;·&nbsp; {stat_text}</span></div>',
+                f'<div class="ai-team-pill">{logo_html}'
+                f'<b>{html.escape(selected_team_name)}</b>{stat_html}</div>',
                 unsafe_allow_html=True,
             )
         else:
             st.markdown(
-                '<div style="display:flex; align-items:center; gap:8px; font-size:13.5px; color:#9aa4b2; padding-left:4px;">'
-                '<span>⚽ <b>2026-2027 Premier League</b> &nbsp;·&nbsp; 20개 구단 · 402명 선수 실데이터 연동</span></div>',
+                '<div class="ai-team-pill">'
+                '<span class="ai-season-dot"></span>'
+                '<b>2026-2027 Premier League</b>'
+                '<span class="ai-team-meta">· 20개 구단 · 402명 선수 실데이터 연동</span></div>',
                 unsafe_allow_html=True,
             )
 
@@ -333,14 +345,15 @@ def render_search_bar(selected_team_name: str | None):
             st.session_state.ai_error_msg = None
             st.session_state.ai_pending_question = cleaned
 
-    # 추천 질문 3개 (선택 팀에 맞춰 문구 변경, 좌측 정렬)
+    # 추천 질문 3개 (선택 팀에 맞춰 문구 변경, 라벨을 첫 번째 버튼 바로 왼쪽에 밀착)
     rec_questions = get_recommended_questions(selected_team_name)
     r_label_col, r_col1, r_col2, r_col3, _ = st.columns(
-        [0.55, 1.5, 1.8, 1.7, 2.5],
+        [0.42, 1.5, 1.8, 1.7, 2.58],
+        gap="small",
         vertical_alignment="center",
     )
     with r_label_col:
-        st.caption("추천 질문")
+        st.markdown('<span class="ai-rec-label">추천 질문</span>', unsafe_allow_html=True)
     for idx, (col, q_text) in enumerate(zip((r_col1, r_col2, r_col3), rec_questions)):
         with col:
             st.button(
@@ -422,36 +435,57 @@ def process_pending_search(selected_team_name: str | None, user_id: str | None):
 
 
 def render_answer_card():
-    with st.container(border=True):
+    with st.container(border=True, key="ai_answer_card"):
         result = st.session_state.ai_last_result
-        st.markdown("#### `TOUCHLINE AI`")
 
         if not result:
-            st.subheader("무엇이든 물어보세요!")
-            st.write(
-                "2026-2027 프리미어리그의 경기 일정, 순위표, 최근 경기 결과·상세 리포트, "
-                "득점·도움·세부 스탯 순위, 구단 감독·홈구장·부상자, 승부 예측, 선수 프로필을 "
-                "실제 데이터를 바탕으로 답변해 드립니다."
+            st.markdown(
+                '<div class="ai-card-top">'
+                '<span class="ai-badge">TOUCHLINE AI</span>'
+                '<span class="ai-time">2026-2027 EPL LIVE DATA</span>'
+                '</div>'
+                '<div class="ai-welcome-title">무엇이든 물어보세요!</div>'
+                '<p class="ai-welcome-desc">'
+                '2026-2027 프리미어리그의 경기 일정, 순위표, 최근 경기 결과·상세 리포트, '
+                '득점·도움·세부 스탯 순위, 구단 감독·홈구장·부상자, 승부 예측, 선수 프로필을 '
+                '실제 데이터를 바탕으로 답변해 드립니다.'
+                '</p>'
+                '<div class="ai-feature-row">'
+                '<span class="ai-feature-chip">📅 경기 일정 · 결과 리포트</span>'
+                '<span class="ai-feature-chip">📊 순위 · 득점 · 세부 스탯</span>'
+                '<span class="ai-feature-chip">🏟️ 구단 · 감독 · 부상자 · 선수 프로필</span>'
+                '</div>',
+                unsafe_allow_html=True,
             )
             st.caption("위의 검색창에 질문을 입력하거나 추천 질문 버튼을 눌러 시작해 보세요.")
             return
 
-        st.subheader(result.get("question", ""))
-        st.caption(f"응답 시각: {result.get('created_at', '-')}")
+        created_at = html.escape(str(result.get("created_at") or "-"))
+        q_title = html.escape(str(result.get("question") or ""))
         st.markdown(
-            "<hr style='margin: 4px 0 14px 0; border: none; border-top: 1px solid rgba(250, 250, 250, 0.2);'>",
+            f'<div class="ai-card-top">'
+            f'<span class="ai-badge">TOUCHLINE AI</span>'
+            f'<span class="ai-time">응답 시각 · {created_at}</span>'
+            f'</div>'
+            f'<div class="ai-q-title">{q_title}</div>',
             unsafe_allow_html=True,
         )
         st.markdown(clean_answer_markdown(result.get("answer", "")))
 
         source_labels = extract_source_labels(result.get("sources", []))
         if source_labels:
-            st.divider()
-            st.caption("참고 출처: " + " · ".join(f"[{i}] {lbl}" for i, lbl in enumerate(source_labels, 1)))
+            chips = "".join(
+                f'<span class="ai-source-chip">[{i}] {html.escape(lbl)}</span>'
+                for i, lbl in enumerate(source_labels, 1)
+            )
+            st.markdown(
+                f'<div class="ai-sources"><span class="ai-source-label">참고 출처</span>{chips}</div>',
+                unsafe_allow_html=True,
+            )
 
 
 def render_history_panel(user_id: str | None):
-    with st.container(border=True):
+    with st.container(border=True, key="ai_history_card"):
         if user_id:
             history_list, hist_err = get_history_api(user_id=user_id, limit=HISTORY_MAX_ITEMS)
         else:
@@ -459,7 +493,14 @@ def render_history_panel(user_id: str | None):
 
         h_title_col, h_del_col = st.columns([2.2, 1], vertical_alignment="center")
         with h_title_col:
-            st.subheader("최근 질의응답 기록")
+            cnt = min(len(history_list), HISTORY_MAX_ITEMS)
+            st.markdown(
+                f'<div class="ai-hist-head">'
+                f'<span class="ai-hist-title">최근 질의응답 기록</span>'
+                f'<span class="ai-hist-count">{cnt}/{HISTORY_MAX_ITEMS}</span>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
         with h_del_col:
             if history_list and not st.session_state.ai_confirm_clear:
                 if st.button("전체 삭제", key="hist_clear_ask", use_container_width=True):
@@ -502,11 +543,13 @@ def render_history_panel(user_id: str | None):
             st.session_state.ai_history_page = cur_page
 
             start_idx = (cur_page - 1) * HISTORY_PAGE_SIZE
+            active_q = (st.session_state.ai_last_result or {}).get("question")
             for offset, item in enumerate(items[start_idx : start_idx + HISTORY_PAGE_SIZE]):
                 q_text = item.get("question", "")
                 a_text = item.get("answer", "")
                 created_at = item.get("created_at") or ""
                 title_short = q_text if len(q_text) <= 22 else q_text[:22] + "..."
+                is_active = bool(active_q and active_q == q_text)
 
                 if st.button(f"Q. {title_short}", key=f"open_hist_{start_idx + offset}", use_container_width=True):
                     st.session_state.ai_last_result = {
@@ -518,7 +561,13 @@ def render_history_panel(user_id: str | None):
                         "created_at": created_at,
                     }
                     st.rerun()
-                st.caption(f"{extract_summary(a_text)}  \n{created_at}")
+                meta_cls = "ai-hist-meta is-active" if is_active else "ai-hist-meta"
+                summary_html = html.escape(extract_summary(a_text))
+                time_html = html.escape(str(created_at))
+                st.markdown(
+                    f'<div class="{meta_cls}">{summary_html}<br>{time_html}</div>',
+                    unsafe_allow_html=True,
+                )
 
             if total_pages > 1:
                 st.divider()
@@ -529,7 +578,7 @@ def render_history_panel(user_id: str | None):
                         st.rerun()
                 with p_info:
                     st.markdown(
-                        f"<div style='text-align:center; font-size:13px; color:#9aa4b2;'>{cur_page} / {total_pages}</div>",
+                        f'<div class="ai-page-num"><b>{cur_page}</b> / {total_pages}</div>',
                         unsafe_allow_html=True,
                     )
                 with p_next:
@@ -537,7 +586,15 @@ def render_history_panel(user_id: str | None):
                         st.session_state.ai_history_page = cur_page + 1
                         st.rerun()
 
-        st.caption("※ 기록은 최근 9개까지 보관되며, 10번째 질문부터 오래된 기록이 자동 삭제됩니다.")
+        st.markdown(
+            '<div class="ai-notice-wrap">'
+            '<div class="ai-notice-box">'
+            '<b>기록 보관 안내</b><br>'
+            '최근 9개까지 보관되며, 10번째 질문부터 오래된 기록이 자동 삭제됩니다.'
+            '</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
 
 # ----------------------------------------------------------------------
@@ -549,9 +606,17 @@ login_user = st.session_state.get("login_user")
 user_id = login_user["user_id"] if isinstance(login_user, dict) else None
 my_team_id = st.session_state.get("my_team_external_id")
 
-st.caption("AI FOOTBALL INTELLIGENCE · Premier League (2026-2027)")
-st.title("궁금한 축구, 더 깊게 알아보세요")
-st.caption("리그 소식부터 내 팀의 전력·일정·선수 기록까지, 실제 EPL 데이터를 근거로 답해드려요.")
+st.markdown(
+    '<div class="ai-hero">'
+    '<div>'
+    '<div class="ai-eyebrow">AI FOOTBALL INTELLIGENCE</div>'
+    '<h1 class="ai-title">궁금한 축구, 더 깊게 알아보세요</h1>'
+    '<p class="ai-subtitle">리그 소식부터 내 팀의 전력·일정·선수 기록까지, 실제 EPL 데이터를 근거로 답해드려요.</p>'
+    '</div>'
+    '<div class="ai-season-pill"><span class="ai-season-dot"></span>2026-2027 Premier League</div>'
+    '</div>',
+    unsafe_allow_html=True,
+)
 
 selected_team_name = render_team_selector(my_team_id)
 render_search_bar(selected_team_name)

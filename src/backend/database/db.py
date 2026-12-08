@@ -53,7 +53,8 @@ def initialize_db():
     # execute_sql("create_indexes.sql")
     # execute_sql("create_match_player_stats.sql")  # [추가] 경기별 선수 기록
     # execute_sql("create_team_cheer_info.sql")
-    execute_sql("insert_team_cheer_info.sql")
+    execute_sql('create_comments.sql')  # [추가] 댓글 기록
+    # execute_sql("insert_team_cheer_info.sql")
 
     print("모든 DB 테이블 생성 완료!")
 

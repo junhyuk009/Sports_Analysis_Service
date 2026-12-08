@@ -4,19 +4,60 @@
 import os
 import html
 from datetime import date, timedelta
-import pandas as pd
 import psycopg
 import streamlit as st
 from pathlib import Path
 from common.header import show_header
-from common.api import get_fixtures, get_standings, get_top_players, clear_api_cache, show_match_card, call_api
+from common.api import get_fixtures, get_top_players, clear_api_cache, show_match_card, call_api
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
+from src.backend.logic.comments import show_comments
 
-show_header() # 상단 바
+st.set_page_config(
+    page_title="축구 승부 예측 서비스",
+    page_icon="⚽",
+    layout="wide"
+)
+
+show_header(show_monitor=False) # 상단 바
 hide_sidebar() # 사이드바 숨김
 
-st.title("League & Rank")
+
+# ----------------------------------------------------------------------
+# [수정] 페이지 스타일 → src/frontend/styles/league.css 파일로 분리
+# ----------------------------------------------------------------------
+CSS_PATH = Path(__file__).resolve().parents[1] / "styles" / "league.css"
+
+
+def load_page_css(css_path):
+    """CSS 파일을 읽어서 <style> 로 적용 (파일을 매번 읽으므로 CSS 수정 후 새로고침만 하면 반영)"""
+    if css_path.exists():
+        css = css_path.read_text(encoding="utf-8")
+        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
+load_page_css(CSS_PATH)
+
+
+def season_label(today=None):
+    """EPL 시즌 표시 (8월 시작) 예) 2026년 12월 → 2026/27"""
+    today = today or date.today()
+    start = today.year if today.month >= 8 else today.year - 1
+    return f"{start}/{(start + 1) % 100:02d}"
+
+
+# ① 페이지 제목 (화면 설계: LEAGUE EXPLORER / 리그의 흐름을 한눈에)
+st.markdown(
+    "<div class='league-head'>"
+    "<div>"
+    "<div class='league-eyebrow'>LEAGUE EXPLORER</div>"
+    "<div class='league-title'>리그의 흐름을 한눈에</div>"
+    "<div class='league-sub'>팀을 선택하면 해당 팀의 일정과 순위, 선수 기록을 강조해서 볼 수 있어요.</div>"
+    "</div>"
+    f"<div class='league-season'>Premier League · {season_label()} 시즌</div>"
+    "</div>",
+    unsafe_allow_html=True
+)
 
 
 # ----------------------------------------------------------------------
@@ -40,7 +81,8 @@ teams = get_teams()
 team_names = {team[0]: (team[2] or team[1]) for team in teams}  # {team_id: 표시 이름}
 team_options = [None] + list(team_names.keys())
 
-col1, col2, col3 = st.columns([2, 3, 1])
+# [수정] 왼쪽: 일정/순위 전환 / 오른쪽: 팀 선택(좁게) + 새로고침 아이콘
+col1, col2, col3 = st.columns([5.5, 2, 0.35], vertical_alignment="center")
 
 with col1:
     view = st.segmented_control(
@@ -63,7 +105,11 @@ with col2:
     )
 
 with col3:
-    refresh = st.button("새로고침", use_container_width=True)
+    refresh = st.button(
+        ":material/refresh:",
+        key="league_refresh",
+        help="새로고침 (최신 일정/순위 다시 불러오기)",
+    )
     if refresh:
         clear_api_cache()
 
@@ -73,11 +119,15 @@ with col3:
 # ----------------------------------------------------------------------
 def show_fixtures():
     today = date.today()
-    period = st.date_input(
-        "기간",
-        value=(today - timedelta(days=7), today + timedelta(days=7)),
-        key="league_period",
-    )
+
+    # [수정] 기간 선택은 왼쪽 좁은 칸 (화면 전체 너비 X)
+    period_col, _ = st.columns([1.3, 3])
+    with period_col:
+        period = st.date_input(
+            "기간",
+            value=(today - timedelta(days=7), today + timedelta(days=7)),
+            key="league_period",
+        )
 
     # 날짜 두 개를 다 고르기 전에는 대기
     if not isinstance(period, tuple) or len(period) != 2:
@@ -97,11 +147,20 @@ def show_fixtures():
         st.info("해당 기간에 경기가 없습니다.")
         return
 
+    weekdays = ["월", "화", "수", "목", "금", "토", "일"]
+
     for day in data["days"]:
-        st.subheader(day["date"])
+        # [수정] 날짜 제목: 2026-12-03 → 12.03 (수)  (스타일: league.css .league-date)
+        day_date = date.fromisoformat(day["date"])
+        st.markdown(
+            f"<div class='league-date'>{day_date:%m.%d} "
+            f"<span>({weekdays[day_date.weekday()]}) · {len(day['matches'])}경기</span></div>",
+            unsafe_allow_html=True
+        )
 
         for match in day["matches"]:
-            show_match_card(match)
+            # [수정] card_key → league.css 의 경기 카드 스타일 연결
+            show_match_card(match, card_key=f"league_match_{match['match_id']}")
 
 
 # ----------------------------------------------------------------------
@@ -123,28 +182,57 @@ def show_standings():
 
     with side_col:
         show_top_players()
+        st.write("")  # 간격
+        with st.container(border=True):
+            # [추가] 프리미어리그 공용 댓글
+            show_comments(
+                target_type="league",
+                target_id="premier-league"
+            )
 
     with table_col:
         show_standing_rows(data)
 
+def change_standings_page(direction):
+    st.session_state.league_standings_page += direction
 
+@st.fragment
 def show_standing_rows(data):
-    """순위표 (기존 코드 그대로)"""
-    for row in data['rows']:
+    """순위표: 한 페이지에 10개 팀씩 표시"""
+    rows = data.get('rows', [])
+    page_size = 10
+    total_pages = max(1, (len(rows) + page_size - 1) // page_size)
+
+    page_key = 'league_standings_page'
+
+    if page_key not in st.session_state:
+        st.session_state[page_key] = 1
+
+    current_page = max(1, min(st.session_state[page_key], total_pages))
+    st.session_state[page_key] = current_page
+
+    prev_col, page_col, next_col = st.columns([1, 1.2, 1])
+    with prev_col:
+        if st.button('◀ 이전', key='standings_prev',
+                     disabled=current_page == 1, use_container_width=True,
+                     on_click=change_standings_page, args=(-1,)):
+            current_page -= 1
+    with page_col:
+        st.markdown(f"<div class='league-page' style='text-align:center;padding-top:8px;'>"
+            f"<b>{current_page}</b> / {total_pages} 페이지</div>",
+            unsafe_allow_html=True)
+    with next_col:
+        st.button('다음 ▶', key='standings_next', disabled=current_page == total_pages,
+            use_container_width=True, on_click=change_standings_page, args=(1,))
+
+    start = (current_page - 1) * page_size
+    end = start + page_size
+
+    for row in rows[start:end]:
         team = row['team']
 
         is_selected = row['is_my_team']
-        # 선택한 팀 줄 강조
-        if is_selected:
-            st.markdown("""
-                    <style>
-                    .st-key-selected-team-card {
-                        background-color: rgba(255, 200, 0, 0.25);
-                        border: 2px solid #FFC800;
-                        border-radius: 10px;
-                    }
-                    </style>
-                """, unsafe_allow_html=True)
+        # 선택한 팀 줄 강조 (스타일: league.css 의 .st-key-selected-team-card)
 
         with st.container(
                 border=True,
@@ -184,20 +272,6 @@ def show_standing_rows(data):
 # [수정] 골 / 어시스트 TOP 5 (오른쪽 좁은 칸)
 #   st.columns 는 한 단계까지만 중첩 가능 → 선수 줄은 columns 대신 HTML 로 표시
 # ----------------------------------------------------------------------
-TOP_PLAYERS_CSS = """
-<style>
-.tp-head  { text-align: center; font-weight: 600; margin-bottom: 6px; }
-.tp-row   { display: flex; align-items: center; gap: 6px; padding: 6px 0;
-            border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.85rem; }
-.tp-row:last-child { border-bottom: none; }
-.tp-rank  { width: 16px; color: #9aa0a6; }
-.tp-name  { flex: 1; min-width: 0; line-height: 1.2; }
-.tp-name b, .tp-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-name small { color: #9aa0a6; }
-.tp-stat  { font-weight: 700; }
-.tp-mine  { color: #FFC800; }
-</style>
-"""
 
 
 def player_rows_html(players, key):
@@ -224,9 +298,7 @@ def player_rows_html(players, key):
 def show_top_players():
     data, error = get_top_players(5, refresh)
 
-    st.markdown(TOP_PLAYERS_CSS, unsafe_allow_html=True)
-
-    with st.container(border=True):
+    with st.container(border=True, key="league_top_players"):
         st.markdown("**골/어시스트 TOP 5**")
 
         if error:
@@ -243,7 +315,7 @@ def show_top_players():
             st.html(
                 '''
                 <div style=
-                "border-left: 1px solid rgba(255, 255, 255, 0.3); 
+                "border-left: 1px solid #29353c; 
                 height: 250px; margin: auto;">
                 </div>
                 '''
@@ -253,7 +325,7 @@ def show_top_players():
             st.markdown("<div class='tp-head'>어시스트</div>" + player_rows_html(data["assists"], "assists"),
                         unsafe_allow_html=True)
 
-        st.caption("선택한 팀 선수는 노란색 · 어시스트는 득점 상위 100명 기준")
+        st.caption("선택한 팀 선수는 라임색 · 어시스트는 득점 상위 100명 기준")
 
 
 # ----------------------------------------------------------------------

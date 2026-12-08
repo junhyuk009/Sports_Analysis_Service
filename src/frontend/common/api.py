@@ -90,7 +90,7 @@ def all_matches(fixtures):
     return [match for day in fixtures["days"] for match in day["matches"]]
 
 
-def show_match_card(match, show_date=False, highlight_team_id=None):
+def show_match_card(match, show_date=False, highlight_team_id=None, card_key=None):
     """
     경기 1개 카드
     [시간] [홈 로고] 홈팀  2 : 1 원정팀 [원정 로고] [상태] [상세기록]
@@ -121,7 +121,7 @@ def show_match_card(match, show_date=False, highlight_team_id=None):
 
     when = f"{match['date'][5:]} {match['time']}" if show_date else match["time"]
 
-    with st.container(border=True):
+    with st.container(border=True, key=card_key):
         c_time, c_home_logo, c_home, c_score, c_away, c_away_logo, c_status, c_detail = st.columns(
             [1.3, 0.5, 2, 1.2, 2, 0.5, 1, 1.2]
         )

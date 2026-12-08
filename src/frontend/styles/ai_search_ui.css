@@ -1,0 +1,426 @@
+/* ======================================================================
+   ai_search_ui.css - AI 검색 페이지 (pages/gpt_search.py) 전용 스타일
+   league.css / comments.css / 승부 예측 화면과 동일한 TOUCHLINE(--tl-*) 테마
+   - st-key-* 선택자로 범위를 제한해 공용 헤더(header.py)에 영향 없음
+   ====================================================================== */
+
+/* ① 상단 히어로 헤더 (league.css .league-head 와 100% 통일) */
+.ai-hero {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 8px 0 20px 0;
+}
+
+.ai-eyebrow {
+    color: var(--tl-accent, #c5ff59);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+}
+
+.ai-title {
+    color: var(--tl-text, #edf2f3);
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.ai-subtitle {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.9rem;
+    margin: 6px 0 0 0;
+}
+
+.ai-season-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--tl-card, #171f26);
+    border: 1px solid var(--tl-border, #29353c);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--tl-text-sub, #a7b5bd);
+    white-space: nowrap;
+}
+
+.ai-season-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tl-accent, #c5ff59);
+    display: inline-block;
+}
+
+/* ② 팀 선택 드롭다운 (league.css .st-key-league_team 동일) & 요약 바 높이 일치 */
+.st-key-ai_team_selectbox [data-testid="stSelectbox"] {
+    margin-bottom: 0 !important;
+}
+
+.st-key-ai_team_selectbox [role="group"],
+.st-key-ai_team_selectbox [data-baseweb="select"] > div {
+    background: var(--tl-card, #171f26) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 10px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    box-sizing: border-box !important;
+}
+
+.ai-team-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--tl-card, #171f26);
+    border: 1px solid var(--tl-border, #29353c);
+    border-radius: 10px;
+    padding: 0 14px;
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--tl-text, #edf2f3);
+    height: 42px;
+    min-height: 42px;
+    box-sizing: border-box;
+}
+
+.ai-rank-badge {
+    display: inline-block;
+    background: var(--tl-card-green, #223126);
+    color: var(--tl-accent, #c5ff59);
+    border: 1px solid rgba(197, 255, 89, 0.35);
+    border-radius: 6px;
+    padding: 1px 8px;
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.ai-team-meta {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.85rem;
+}
+
+/* ③ 검색 폼 & 추천 질문 칩 */
+[data-testid="stForm"] {
+    background: var(--tl-card, #171f26) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 14px !important;
+    padding: 12px 14px !important;
+}
+
+[data-testid="stForm"] [data-testid="stTextInput"] input {
+    background: var(--tl-card-2, #222d35) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 10px !important;
+    color: var(--tl-text, #edf2f3) !important;
+}
+
+[data-testid="stForm"] [data-testid="stTextInput"] input:focus {
+    border-color: var(--tl-accent, #c5ff59) !important;
+    box-shadow: 0 0 0 1px var(--tl-accent, #c5ff59) !important;
+}
+
+[data-testid="stFormSubmitButton"] button,
+.st-key-ai_history_card button[kind="primary"],
+.st-key-hist_clear_ok button {
+    background: var(--tl-accent, #c5ff59) !important;
+    color: var(--tl-on-accent, #11180c) !important;
+    border: 1px solid var(--tl-accent, #c5ff59) !important;
+    border-radius: 10px !important;
+    font-weight: 800 !important;
+}
+
+[data-testid="stFormSubmitButton"] button:hover:not(:disabled),
+.st-key-ai_history_card button[kind="primary"]:hover:not(:disabled),
+.st-key-hist_clear_ok button:hover:not(:disabled) {
+    filter: brightness(1.07);
+    color: var(--tl-on-accent, #11180c) !important;
+}
+
+[data-testid="stFormSubmitButton"] button p,
+.st-key-ai_history_card button[kind="primary"] p,
+.st-key-hist_clear_ok button p {
+    color: inherit !important;
+    font-weight: inherit;
+}
+
+.ai-rec-label {
+    display: block;
+    text-align: right;
+    white-space: nowrap;
+    padding-right: 4px;
+    color: var(--tl-accent, #c5ff59);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+[class*="st-key-rec_q_"] button {
+    background: var(--tl-card-2, #222d35) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 9px !important;
+    color: var(--tl-text, #edf2f3) !important;
+    font-size: 0.84rem !important;
+}
+
+[class*="st-key-rec_q_"] button:hover:not(:disabled) {
+    border-color: var(--tl-accent, #c5ff59) !important;
+    color: var(--tl-accent, #c5ff59) !important;
+}
+
+/* ④ 좌/우 메인 카드 (key 지정으로 범위 제한) */
+.st-key-ai_answer_card,
+.st-key-ai_history_card {
+    background: var(--tl-card, #171f26) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 14px !important;
+}
+
+/* 왼쪽 답변 카드 내부 */
+.ai-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.ai-badge {
+    display: inline-block;
+    background: var(--tl-accent, #c5ff59);
+    color: var(--tl-on-accent, #11180c);
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.ai-time {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.78rem;
+}
+
+.ai-q-title {
+    color: var(--tl-text, #edf2f3);
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.35;
+    margin: 2px 0 12px 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--tl-border, #29353c);
+}
+
+.ai-welcome-title {
+    color: var(--tl-text, #edf2f3);
+    font-size: 1.3rem;
+    font-weight: 800;
+    margin: 4px 0 8px 0;
+}
+
+.ai-welcome-desc {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.92rem;
+    line-height: 1.65;
+    margin: 0 0 14px 0;
+}
+
+.ai-feature-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.ai-feature-chip {
+    background: var(--tl-card-2, #222d35);
+    border: 1px solid var(--tl-border, #29353c);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--tl-text, #edf2f3);
+}
+
+/* 참고 출처 태그 */
+.ai-sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+    padding: 12px 0 12px 0;
+    border-top: 1px solid var(--tl-border, #29353c);
+}
+
+.ai-source-label {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.76rem;
+    font-weight: 700;
+    margin-right: 4px;
+}
+
+.ai-source-chip {
+    background: var(--tl-card-2, #222d35);
+    border: 1px solid var(--tl-border, #29353c);
+    color: var(--tl-text-sub, #a7b5bd);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 0.75rem;
+}
+
+/* AI 답변 마크다운 표 스타일 */
+.st-key-ai_answer_card table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 0.88rem;
+}
+
+.st-key-ai_answer_card table th {
+    background: var(--tl-card-2, #222d35);
+    color: var(--tl-accent, #c5ff59);
+    font-weight: 700;
+    white-space: nowrap;
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(197, 255, 89, 0.25);
+    text-align: left;
+}
+
+.st-key-ai_answer_card table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--tl-border, #29353c);
+    color: var(--tl-text, #edf2f3);
+}
+
+.st-key-ai_answer_card table tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* ⑤ 오른쪽 최근 질의응답 기록 패널 */
+.ai-hist-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.ai-hist-title {
+    color: var(--tl-text, #edf2f3);
+    font-size: 1.1rem;
+    font-weight: 800;
+    margin: 0;
+}
+
+.ai-hist-count {
+    background: var(--tl-card-2, #222d35);
+    border: 1px solid var(--tl-border, #29353c);
+    color: var(--tl-accent, #c5ff59);
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+/* 기록 질문 버튼 */
+[class*="st-key-open_hist_"] button {
+    background: var(--tl-card-2, #222d35) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 9px !important;
+    color: var(--tl-text, #edf2f3) !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+}
+
+[class*="st-key-open_hist_"] button:hover {
+    border-color: var(--tl-accent, #c5ff59) !important;
+    color: var(--tl-accent, #c5ff59) !important;
+}
+
+/* 전체 삭제 버튼 (comments.css 삭제 버튼과 동일 톤) */
+.st-key-hist_clear_ask button {
+    background: transparent !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 8px !important;
+    color: var(--tl-text-sub, #a7b5bd) !important;
+}
+
+.st-key-hist_clear_ask button:hover {
+    border-color: #f18d8d !important;
+    color: #f18d8d !important;
+}
+
+/* 페이지 이동 버튼 (league.css / comments.css 와 100% 동일) */
+.st-key-hist_prev button,
+.st-key-hist_next button {
+    background: var(--tl-card-2, #222d35) !important;
+    border: 1px solid var(--tl-border, #29353c) !important;
+    border-radius: 9px !important;
+    color: var(--tl-text-sub, #a7b5bd) !important;
+}
+
+.st-key-hist_prev button:hover:not(:disabled),
+.st-key-hist_next button:hover:not(:disabled) {
+    border-color: var(--tl-accent, #c5ff59) !important;
+    color: var(--tl-accent, #c5ff59) !important;
+}
+
+.st-key-hist_prev button:disabled,
+.st-key-hist_next button:disabled {
+    opacity: 0.4;
+}
+
+.ai-page-num {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--tl-text-sub, #a7b5bd);
+}
+
+.ai-page-num b {
+    color: var(--tl-accent, #c5ff59);
+    font-weight: 800;
+}
+
+.ai-hist-meta {
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    margin: -4px 0 10px 2px;
+    padding: 4px 8px 8px 8px;
+    border-bottom: 1px solid var(--tl-border, #29353c);
+}
+
+.ai-hist-meta.is-active {
+    background: var(--tl-card-green, #223126);
+    border-left: 3px solid var(--tl-accent, #c5ff59);
+    border-bottom: none;
+    border-radius: 0 8px 8px 0;
+    padding: 8px 10px;
+    color: var(--tl-text, #edf2f3);
+}
+
+.ai-notice-wrap {
+    padding: 4px 0 12px 0;
+}
+
+.ai-notice-box {
+    background: var(--tl-card-green, #223126);
+    border: 1px solid rgba(197, 255, 89, 0.22);
+    border-left: 3px solid var(--tl-accent, #c5ff59);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 0;
+    box-sizing: border-box;
+    width: 100%;
+    color: var(--tl-text-sub, #a7b5bd);
+    font-size: 0.77rem;
+    line-height: 1.5;
+}
+
+.ai-notice-box b {
+    color: var(--tl-accent, #c5ff59);
+}

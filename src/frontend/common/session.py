@@ -1,5 +1,6 @@
 # 세션(비활동시간)만료 - 자동 로그아웃
 import time
+import secrets
 import streamlit as st
 
 
@@ -8,6 +9,107 @@ SESSION_TIMEOUT = 600
 
 # 로그아웃 전 경고 기준 (초)
 WARNING_TIME = 60
+
+
+@st.cache_resource
+def login_server_instance():
+    """A fresh UI process must not restore cookies from a previous run."""
+    return secrets.token_urlsafe(24)
+
+def clear_login_cookie():
+    st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
+
+
+def reset_previous_server_session():
+    instance = login_server_instance()
+    previous = st.session_state.get('_ui_server_instance')
+    st.session_state['_ui_server_instance'] = instance
+    if previous is not None and previous != instance:
+        st.session_state.clear()
+        st.session_state['_ui_server_instance'] = instance
+        st.session_state['_explicit_logout'] = True
+        clear_login_cookie()
+
+
+def redirect_to_login():
+    """Replace the old tab URL as well as the Streamlit page/session."""
+    st.session_state.clear()
+    st.session_state['_explicit_logout'] = True
+    clear_login_cookie()
+    st.html('''<script>
+      window.location.replace('/');
+    </script>''', unsafe_allow_javascript=True)
+    st.stop()
+
+
+def watch_server_restart():
+    # A disconnected Streamlit tab can keep its old DOM without running Python.
+    # Watch only local health; no Goal API or database calls are made here.
+    st.html('''<script>
+    if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+        && !window.__footballRestartWatcher) {
+      window.__footballRestartWatcher = {disconnected:false, checking:false};
+      window.setInterval(async () => {
+        const state = window.__footballRestartWatcher;
+        if (state.checking) return;
+        state.checking = true;
+        try {
+          const response = await fetch('/_stcore/health', {
+            cache:'no-store', signal:AbortSignal.timeout(1500)
+          });
+          if (!response.ok) throw new Error('not ready');
+          if (state.disconnected) {
+            document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
+            window.location.replace('/?restart=1');
+          }
+        } catch (_) { state.disconnected = true; }
+        finally { state.checking = false; }
+      }, 2000);
+    }
+    </script>''', unsafe_allow_javascript=True)
+
+def restore_login():
+    if st.session_state.get('_explicit_logout'):
+        clear_login_cookie()
+        return False
+    if st.session_state.get('login_user'):
+        return False
+    token=st.context.cookies.get('football_login')
+    if not token:return False
+    instance, separator, token = token.partition(':')
+    if not separator or instance != login_server_instance():
+        clear_login_cookie()
+        return False
+    from src.backend.core.vote_token import identify
+    from src.backend.database.db import _get_database_url
+    from fastapi import HTTPException
+    import psycopg
+    try:
+        user_id=identify('Bearer '+token)
+        with psycopg.connect(_get_database_url(),connect_timeout=10) as conn:
+            user=conn.execute('SELECT user_id,username,nickname,my_team_external_id FROM users WHERE user_id=%s',(user_id,)).fetchone()
+        if not user:return False
+    except HTTPException:
+        clear_login_cookie();return False
+    except psycopg.Error:
+        return False
+    st.session_state.login_user={'user_id':str(user[0]),'username':user[1],'nickname':user[2]}
+    st.session_state.nickname=user[2]
+    st.session_state.my_team_external_id=user[3]
+    st.session_state.guest=False
+    st.session_state.last_activity=time.time()
+    return True
+
+def persist_login():
+    watch_server_restart()
+    reset_previous_server_session()
+    restore_login()
+    user=st.session_state.get('login_user')
+    if not user:return
+    from src.backend.core.vote_token import issue_ticket
+    import json
+    token=json.dumps(login_server_instance()+':'+issue_ticket(user['user_id']))
+    st.html("""<script>document.cookie='football_login='+TOKEN+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');</script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
 
 
 def init_session_timer():
@@ -39,6 +141,8 @@ def get_remaining_time():
 def logout_user():
     """로그아웃 및 세션 초기화"""
 
+    st.session_state['_explicit_logout']=True
+    clear_login_cookie()
     st.session_state.login_user = None
     st.session_state.nickname = None
     st.session_state.my_team_external_id = None
@@ -169,7 +273,7 @@ activity_component = st.components.v2.component(
     js=ACTIVITY_JS
 )
 
-
+@st.fragment          # [추가] 활동 감지 rerun 이 타이머 부분만 다시 실행 (페이지 전체 X)
 def show_activity_monitor():
     """로그인 회원의 활동 감지 및 타이머 표시"""
 
