@@ -19,13 +19,16 @@ perso_router = APIRouter(
 class DubbingRequest(BaseModel):
     url: HttpUrl
     # [추가]
-    target_language: Literal["ko", "en", "ja", "es"] = "ko"
+    target_language: Literal["ko", "zh", "ja", "es"] = "ko"
 
 # 더빙 등록
 @perso_router.post('/dubbing', status_code=201)
 async def create_dubbing(request: DubbingRequest):
     try:
-        result = await perso_service.create_dubbing(str(request.url))
+        result = await perso_service.create_dubbing(
+            str(request.url),
+            request.target_language
+        )
     except ValueError:
         raise HTTPException(422, "영상 유효성 검사 실패")
 
@@ -76,7 +79,7 @@ async def dubbing_result(project_seq: int):
 @perso_router.get('/dubbing/existing')
 async def get_existing_dubbing(
     source_url: str,
-    target_language: Literal['ko', 'en', 'ja', 'es'] = 'ko'
+    target_language: Literal['ko', 'zh', 'ja', 'es'] = 'ko'
 ):
     result = await rep.get_existing_dubbing(
         source_url=source_url,

@@ -6,7 +6,12 @@ import yt_dlp
 
 
 API_BASE = os.getenv('API_BASE_URL', 'http://127.0.0.1:8000').rstrip('/')
-LANGUAGES = {'한국어': 'ko', '영어': 'en', '일본어': 'ja', '스페인어': 'es'}
+LANGUAGES = {
+    '한국어': 'ko',
+    '중국어': 'zh',
+    '일본어': 'ja',
+    '스페인어': 'es'
+}
 
 def send_request(method, path, **kwargs):
     """모든 HTTP 함수는 (응답 JSON, 오류 문자열 또는 None)을 반환합니다."""
@@ -159,9 +164,9 @@ def show_highlight_dubbing(team_name, team_id):
     with right:
         st.markdown('**더빙 설정**')
         language_name = st.selectbox(
-            '더빙 언어',
-            list(LANGUAGES),
-            key=f'{prefix}_language'
+            "더빙 언어",
+            options=list(LANGUAGES.keys()),
+            key=f"{prefix}_language"
         )
         target_language = LANGUAGES[language_name]
         selection = (selected_video['url'], target_language)
