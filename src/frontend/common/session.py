@@ -52,7 +52,18 @@ login_storage_component = st.components.v2.component(
     html='<span aria-hidden="true"></span>',
     js="""export default function(component) {
       let ticket = '';
-      try { ticket = sessionStorage.getItem('football_login_ticket') || ''; } catch (_) {}
+      let error = '';
+      try {
+        if (component.data?.ticket) document.cookie='football_login='+encodeURIComponent(component.data.ticket)+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+        const cookie=document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith('football_login='));
+        ticket=cookie?decodeURIComponent(cookie.slice('football_login='.length)):'';
+        if (component.data?.ticket && ticket!==component.data.ticket) error='cookies_blocked';
+      } catch (_) { error='cookies_unavailable'; }
+      try {
+        if (ticket) sessionStorage.setItem('football_login_ticket',ticket);
+        else if (!component.data?.ticket) ticket=sessionStorage.getItem('football_login_ticket')||'';
+      } catch (_) {}
+      component.setStateValue('error',error);
       component.setStateValue('ticket', ticket);
     }""",
 )
@@ -86,10 +97,11 @@ def restore_login():
         return False
     if st.session_state.get('login_user'):
         return False
-    token=st.context.cookies.get('football_login')
+    from urllib.parse import unquote
+    token=unquote(st.context.cookies.get('football_login') or '')
     if not token:
         stored = login_storage_component(
-            default={'ticket': None}, key='login_storage', on_ticket_change=lambda: None
+            default={'ticket': None}, key='login_storage_read', on_ticket_change=lambda: None
         )
         token = stored.ticket
         if token is None:
@@ -113,6 +125,7 @@ def restore_login():
         clear_login_cookie();return False
     except psycopg.Error:
         return False
+    st.session_state['_login_ticket']=instance+':'+token
     st.session_state.login_user={'user_id':str(user[0]),'username':user[1],'nickname':user[2]}
     st.session_state.nickname=user[2]
     st.session_state.my_team_external_id=user[3]
@@ -134,16 +147,17 @@ def persist_login():
     user=st.session_state.get('login_user')
     if not user:return
     from src.backend.core.vote_token import issue_ticket
-    import json
-    token=json.dumps(login_server_instance()+':'+issue_ticket(user['user_id']))
-    st.html("""<script>
-    (() => {
-    const ticket = TOKEN;
-    sessionStorage.setItem('football_login_ticket',ticket);
-    sessionStorage.removeItem('football_restore_attempt');
-    document.cookie='football_login='+ticket+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
-    })();
-    </script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
+    ticket=st.session_state.get('_login_ticket')
+    if not ticket:
+        ticket=login_server_instance()+':'+issue_ticket(user['user_id'])
+        st.session_state['_login_ticket']=ticket
+    stored=login_storage_component(data={'ticket':ticket},default={'ticket':None,'error':''},key='login_storage_write',on_ticket_change=lambda:None)
+    if stored.error:
+        st.error('로그인 쿠키를 저장할 수 없습니다. 이 사이트의 쿠키를 허용한 뒤 다시 시도해주세요.')
+        st.stop()
+    if stored.ticket != ticket:
+        st.stop()
+
 
 
 def init_session_timer():
@@ -175,6 +189,7 @@ def get_remaining_time():
 def logout_user():
     """로그아웃 및 세션 초기화"""
 
+    st.session_state.pop('_login_ticket', None)
     st.session_state['_explicit_logout']=True
     clear_login_cookie()
     st.session_state.login_user = None
