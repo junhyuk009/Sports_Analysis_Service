@@ -36,6 +36,7 @@ def clear_login_cookie():
         } catch (_) {}
         try {
           localStorage.removeItem('football_login_ticket');
+          localStorage.removeItem('football_guest_instance');
         } catch (_) {}
         try {
           const tail = location.protocol === 'https:' ? '; SameSite=None; Secure' : '; SameSite=Lax';
@@ -121,6 +122,12 @@ login_storage_component = st.components.v2.component(
         } else if (!ticket) {
           ticket = localStorage.getItem('football_login_ticket') || '';
         }
+        if (wantGuest) {
+          localStorage.setItem('football_guest_instance', wantGuest);
+          if (!guest) guest = localStorage.getItem('football_guest_instance') || '';
+        } else if (!guest) {
+          guest = localStorage.getItem('football_guest_instance') || '';
+        }
       } catch (_) {}
 
       if (wantTicket && ticket !== wantTicket) {
@@ -165,7 +172,11 @@ def restore_login():
     token=unquote(st.context.cookies.get('football_login') or '')
     if not token:
         stored = login_storage_component(
-            default={'ticket': None, 'guest': None}, key='login_storage_read', on_ticket_change=lambda: None
+            default={'ticket': None, 'guest': None, 'error': ''},
+            key='login_storage_read',
+            on_ticket_change=lambda: None,
+            on_guest_change=lambda: None,
+            on_error_change=lambda: None,
         )
         token = stored.ticket
         if token is None:
@@ -212,6 +223,8 @@ def persist_login():
                 default={'ticket': None, 'guest': None, 'error': ''},
                 key='guest_storage_write',
                 on_ticket_change=lambda: None,
+                on_guest_change=lambda: None,
+                on_error_change=lambda: None,
             )
     user=st.session_state.get('login_user')
     if not user:return
@@ -220,7 +233,14 @@ def persist_login():
     if not ticket:
         ticket=login_server_instance()+':'+issue_ticket(user['user_id'])
         st.session_state['_login_ticket']=ticket
-    stored=login_storage_component(data={'ticket':ticket},default={'ticket':None,'guest':None,'error':''},key='login_storage_write',on_ticket_change=lambda:None)
+    stored=login_storage_component(
+        data={'ticket':ticket},
+        default={'ticket':None,'guest':None,'error':''},
+        key='login_storage_write',
+        on_ticket_change=lambda:None,
+        on_guest_change=lambda:None,
+        on_error_change=lambda:None,
+    )
     if stored.error:
         st.error('브라우저 쿠키 및 저장소를 사용할 수 없습니다. 사이트 쿠키/저장소 허용 후 다시 시도해주세요.')
         st.stop()
