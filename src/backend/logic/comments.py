@@ -18,18 +18,6 @@ import streamlit as st
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 
 PAGE_SIZE = 5
-COMMENTS_CSS_PATH = (
-    Path(__file__).resolve().parents[2]
-    / 'frontend'
-    / "styles"
-    / "comments.css"
-)
-
-if not COMMENTS_CSS_PATH.is_file():
-    st.error(f"댓글 CSS 파일이 없습니다: {COMMENTS_CSS_PATH}")
-else:
-    st.html(COMMENTS_CSS_PATH)
-
 
 @lru_cache(maxsize=4)
 def _sql(filename: str) -> str:
@@ -104,7 +92,7 @@ def show_comments(target_type: str, target_id):
     if page_key not in st.session_state:
         st.session_state[page_key] = 1
 
-    with st.container(key=f"comments_panel_{target_type}_{target_id}"):
+    with st.container(key=f"comments_panel_{target_type}_{target_id}", border=True):
         st.subheader("커뮤니티")
 
         try:
