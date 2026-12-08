@@ -5,6 +5,9 @@ from datetime import datetime
 import html
 from pathlib import Path
 import re
+from zoneinfo import ZoneInfo
+
+KST = ZoneInfo("Asia/Seoul")
 
 import requests
 import streamlit as st
@@ -416,7 +419,7 @@ def process_pending_search(selected_team_name: str | None, user_id: str | None):
             "intent": data.get("intent", "AI_SEARCH"),
             "answer": data.get("answer", ""),
             "sources": data.get("sources") or [],
-            "created_at": data.get("created_at") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "created_at": data.get("created_at") or datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S"),
         }
         st.session_state.ai_last_result = result_item
         st.session_state.ai_history_page = 1

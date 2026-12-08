@@ -14,10 +14,13 @@ import re
 import time
 import unicodedata
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 from openai import OpenAI
 import pandas as pd
 import requests
+
+KST = ZoneInfo("Asia/Seoul")
 
 
 # 환경 변수, 클라이언트, CSV 사전 인덱싱
@@ -1457,7 +1460,7 @@ def fetch_pl_prediction_data(
 # 의도 추출 및 메인 AI 검색 파이프라인
 # OpenAI 기반 사용자 질문 의도, 팀명, 선수명 및 날짜 범위 추출
 def extract_intent(user_query: str) -> Dict[str, Any]:
-    today_dt = datetime.now()
+    today_dt = datetime.now(KST)
     today_str = today_dt.strftime("%Y-%m-%d")
     yesterday_str = (today_dt - timedelta(days=1)).strftime("%Y-%m-%d")
 
@@ -1465,8 +1468,18 @@ def extract_intent(user_query: str) -> Dict[str, Any]:
     사용자의 축구 질문을 분석하세요.
     [기준 오늘 날짜]: {today_str} (어제: {yesterday_str}, 현재 축구 시즌: 2026-2027 시즌)
 
-    1. 팀명/선수명: 한글은 공식 영문명으로 변환
-       - 예: 아스날 -> Arsenal, 맨시티 -> Manchester City, 맨유 -> Manchester Utd, 토트넘 -> Tottenham, 브렌트퍼드/브랜트퍼드 -> Brentford
+    [중요 - 2026-2027 시즌 프리미어리그(EPL) 공식 소속 20개 구단]:
+    Arsenal(아스널/아스날), Aston Villa(애스턴 빌라), AFC Bournemouth(본머스), Brentford(브렌트퍼드),
+    Brighton & Hove Albion(브라이턴), Chelsea(첼시), Coventry City(코번트리/코벤트리),
+    Crystal Palace(크리스털 팰리스), Everton(에버턴), Fulham(풀럼), Hull City(헐 시티),
+    Ipswich Town(입스위치), Leeds United(리즈), Liverpool(리버풀), Manchester City(맨시티),
+    Manchester Utd(맨유), Newcastle United(뉴캐슬), Nottingham Forest(노팅엄),
+    Sunderland(선덜랜드/선더랜드), Tottenham Hotspur(토트넘)
+    * 주의: 입스위치(Ipswich Town), 코번트리(Coventry City), 헐 시티(Hull City), 선덜랜드(Sunderland), 리즈(Leeds United)는 모두 현재 2026-2027 EPL 정식 소속 구단입니다!
+      절대 OUT_OF_SCOPE로 분류하거나 다른 팀(예: 헐 시티 -> Manchester City)으로 바꾸지 마세요.
+
+    1. 팀명/선수명: 한글은 위 20개 구단의 공식 영문명으로 정확히 변환
+       - 예: 아스날 -> Arsenal, 맨시티 -> Manchester City, 맨유 -> Manchester Utd, 토트넘 -> Tottenham Hotspur, 브렌트퍼드 -> Brentford, 입스위치 -> Ipswich Town, 코번트리 -> Coventry City, 헐 시티 -> Hull City, 선덜랜드 -> Sunderland, 리즈 -> Leeds United
        - 두 팀이 언급되었다면 primary_team과 secondary_team에 각각 넣으세요.
        - 두 명 이상의 선수를 비교하는 질문(예: '홀란드랑 사카 비교')이라면 player_name에 쉼표로 구분해 넣으세요 (예: "Erling Haaland, Bukayo Saka").
     2. 날짜/기간 추출 (KST 한국 시간 기준):
@@ -1668,24 +1681,52 @@ def process_ai_search(user_query: str) -> Dict[str, Any]:
                 "조회된 경기가 0건이면 해당 기간에 예정된 경기가 없다고 정확히 안내해줘."
             )
 
-    # 순위표 (전체 + 홈/원정 성적 포함)
+    # 순위표 (전체 + 홈/원정 성적 포함, '최근 결과와 순위' 복합 질문도 동시 제공)
     elif intent == "STANDINGS":
         if team1 and not resolve_pl_team(team1):
             return _epl_only_response(intent, _non_epl_team_error(team1)["message"])
         real_data = fetch_pl_standings()
-        sys_prompt = (
-            "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 순위표 데이터]의 전체 순위, 승점, 득실점뿐만 아니라 "
-            "홈 성적(home_record)과 원정 성적(away_record)도 포함되어 있어. 질문에 맞게 정확한 수치를 비교하여 한국어로 답변해줘."
-        )
+        wants_results = any(k in user_query.lower() for k in ("최근", "결과", "스코어", "경기력", "전적", "result"))
+        if wants_results:
+            res_data = fetch_pl_results(team_name=team1, date_from=date_from, date_to=date_to, team2=team2)
+            if not res_data.get("error"):
+                real_data["recent_results"] = res_data.get("recent_results", [])
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 [GOAL API 순위표 데이터(순위·승점·승무패·득실차·홈/원정 성적)]와 "
+                "[최근 경기 결과 데이터(recent_results)]를 모두 빠짐없이 반영하여, "
+                "최근 경기 결과와 현재 리그 순위·승점을 함께 깔끔하게 한국어로 정리해줘."
+            )
+        else:
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 순위표 데이터]의 전체 순위, 승점, 득실점뿐만 아니라 "
+                "홈 성적(home_record)과 원정 성적(away_record)도 포함되어 있어. 질문에 맞게 정확한 수치를 비교하여 한국어로 답변해줘."
+            )
 
-    # 지난 경기 결과 (KST 날짜 및 맞대결 필터 지원)
+    # 지난 경기 결과 (KST 날짜 및 맞대결 필터 지원, '최근 결과와 순위' 복합 질문 시 순위표 함께 제공)
     elif intent == "RESULTS":
         real_data = fetch_pl_results(team_name=team1, date_from=date_from, date_to=date_to, team2=team2)
-        sys_prompt = (
-            "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 경기 결과 데이터]를 바탕으로 한국시간(KST) 날짜와 스코어를 정확하게 한국어로 안내해줘. "
-            "만약 matches_in_requested_period가 비어 있다면 요청한 날짜에는 치러진 경기가 없음을 먼저 명확히 밝히고 "
-            "latest_results_reference를 '가장 최근 경기 참고 정보'로 구분해서 안내해줘. 날짜를 절대 왜곡하지 마."
-        )
+        wants_standings = any(k in user_query.lower() for k in ("순위", "승점", "몇 위", "몇위", "랭킹", "standing", "rank"))
+        if wants_standings and not real_data.get("error"):
+            st_rows = fetch_pl_standings().get("standings", [])
+            if team1:
+                t1_info = resolve_pl_team(team1)
+                t1_api = t1_info["api_name"] if t1_info else team1
+                matched_st = [st for st in st_rows if is_same_team(t1_api, st.get("team", ""))]
+                real_data["team_standings"] = matched_st[0] if matched_st else None
+                real_data["league_standings_top5"] = st_rows[:5]
+            else:
+                real_data["standings"] = st_rows
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 [GOAL API 경기 결과 데이터]와 [현재 리그 순위 데이터(team_standings/standings)]를 "
+                "모두 빠짐없이 반영해 최근 경기 결과(KST 날짜·스코어)와 현재 순위·승점·승무패·득실차를 함께 정확하게 한국어로 정리해줘. "
+                "날짜와 수치를 절대 왜곡하지 마."
+            )
+        else:
+            sys_prompt = (
+                "너는 EPL 전문 해설위원이야. 제공된 실제 [GOAL API 경기 결과 데이터]를 바탕으로 한국시간(KST) 날짜와 스코어를 정확하게 한국어로 안내해줘. "
+                "만약 matches_in_requested_period가 비어 있다면 요청한 날짜에는 치러진 경기가 없음을 먼저 명확히 밝히고 "
+                "latest_results_reference를 '가장 최근 경기 참고 정보'로 구분해서 안내해줘. 날짜를 절대 왜곡하지 마."
+            )
 
     # 득점/도움/공격포인트/평점 순위 및 선수 개인 스탯
     elif intent == "TOP_SCORERS":
