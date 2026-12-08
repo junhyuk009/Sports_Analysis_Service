@@ -305,6 +305,7 @@ with right:
                 "비회원 로그인",
                 use_container_width=True
             ):
+                st.session_state.pop("_explicit_logout", None)
                 st.session_state.login_user = None
                 st.session_state.nickname = None
                 st.session_state.my_team_external_id = None
