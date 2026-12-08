@@ -19,14 +19,34 @@ def login_server_instance():
     # Keep the identifier stable for this OS process even if Streamlit clears
     # its caches. A newly launched process receives a fresh identifier.
     from urllib.parse import urlparse
-    if urlparse(st.context.url).hostname not in ('localhost','127.0.0.1','::1'):
+    host = urlparse(st.context.url).hostname
+    if os.getenv('RENDER') or host not in ('localhost', '127.0.0.1', '::1'):
         return 'hosted-v1'
     return os.environ.setdefault(
         f'FOOTBALL_UI_INSTANCE_{os.getpid()}', secrets.token_urlsafe(24)
     )
 
 def clear_login_cookie():
-    st.html("""<script>sessionStorage.removeItem('football_login_ticket');sessionStorage.removeItem('football_restore_attempt');document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
+    st.html(
+        """<script>
+        try {
+          sessionStorage.removeItem('football_login_ticket');
+          sessionStorage.removeItem('football_guest_instance');
+          sessionStorage.removeItem('football_restore_attempt');
+        } catch (_) {}
+        try {
+          localStorage.removeItem('football_login_ticket');
+        } catch (_) {}
+        try {
+          const tail = location.protocol === 'https:' ? '; SameSite=None; Secure' : '; SameSite=Lax';
+          document.cookie = 'football_login=; Path=/; Max-Age=0; SameSite=Lax';
+          document.cookie = 'football_login=; Path=/; Max-Age=0' + tail;
+          document.cookie = 'football_guest=; Path=/; Max-Age=0; SameSite=Lax';
+          document.cookie = 'football_guest=; Path=/; Max-Age=0' + tail;
+        } catch (_) {}
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
 
 
 def reset_previous_server_session():
@@ -52,18 +72,62 @@ login_storage_component = st.components.v2.component(
     html='<span aria-hidden="true"></span>',
     js="""export default function(component) {
       let ticket = '';
+      let guest = '';
       let error = '';
+      const isHttps = location.protocol === 'https:';
+      const cookieAttrs = isHttps
+        ? '; Path=/; Max-Age=600; SameSite=None; Secure'
+        : '; Path=/; Max-Age=600; SameSite=Lax';
+
+      const readCookie = (name) => {
+        const prefix = name + '=';
+        const item = document.cookie.split(';').map(x => x.trim()).find(x => x.startsWith(prefix));
+        return item ? decodeURIComponent(item.slice(prefix.length)) : '';
+      };
+
+      const wantTicket = component.data?.ticket || '';
+      const wantGuest = component.data?.guest || '';
+
       try {
-        if (component.data?.ticket) document.cookie='football_login='+encodeURIComponent(component.data.ticket)+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
-        const cookie=document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith('football_login='));
-        ticket=cookie?decodeURIComponent(cookie.slice('football_login='.length)):'';
-        if (component.data?.ticket && ticket!==component.data.ticket) error='cookies_blocked';
-      } catch (_) { error='cookies_unavailable'; }
-      try {
-        if (ticket) sessionStorage.setItem('football_login_ticket',ticket);
-        else if (!component.data?.ticket) ticket=sessionStorage.getItem('football_login_ticket')||'';
+        if (wantTicket) {
+          document.cookie = 'football_login=' + encodeURIComponent(wantTicket) + cookieAttrs;
+        }
+        if (wantGuest) {
+          document.cookie = 'football_guest=' + encodeURIComponent(wantGuest) + cookieAttrs;
+        }
+        ticket = readCookie('football_login');
+        guest = readCookie('football_guest');
       } catch (_) {}
-      component.setStateValue('error',error);
+
+      try {
+        if (wantTicket) {
+          sessionStorage.setItem('football_login_ticket', wantTicket);
+          if (!ticket) ticket = sessionStorage.getItem('football_login_ticket') || '';
+        } else if (!ticket) {
+          ticket = sessionStorage.getItem('football_login_ticket') || '';
+        }
+        if (wantGuest) {
+          sessionStorage.setItem('football_guest_instance', wantGuest);
+          if (!guest) guest = sessionStorage.getItem('football_guest_instance') || '';
+        } else if (!guest) {
+          guest = sessionStorage.getItem('football_guest_instance') || '';
+        }
+      } catch (_) {}
+
+      try {
+        if (wantTicket) {
+          localStorage.setItem('football_login_ticket', wantTicket);
+          if (!ticket) ticket = localStorage.getItem('football_login_ticket') || '';
+        } else if (!ticket) {
+          ticket = localStorage.getItem('football_login_ticket') || '';
+        }
+      } catch (_) {}
+
+      if (wantTicket && ticket !== wantTicket) {
+        error = 'storage_blocked';
+      }
+      component.setStateValue('error', error);
+      component.setStateValue('guest', guest);
       component.setStateValue('ticket', ticket);
     }""",
 )
@@ -101,12 +165,14 @@ def restore_login():
     token=unquote(st.context.cookies.get('football_login') or '')
     if not token:
         stored = login_storage_component(
-            default={'ticket': None}, key='login_storage_read', on_ticket_change=lambda: None
+            default={'ticket': None, 'guest': None}, key='login_storage_read', on_ticket_change=lambda: None
         )
         token = stored.ticket
         if token is None:
             st.stop()  # Wait for browser storage before deciding the user is logged out.
         if not token:
+            if getattr(stored, 'guest', None) == login_server_instance():
+                st.session_state.guest = True
             return False
     instance, separator, token = token.partition(':')
     if not separator or instance != login_server_instance():
@@ -141,9 +207,12 @@ def persist_login():
         if st.context.cookies.get('football_guest') == login_server_instance():
             st.session_state.guest = True
         if st.session_state.get('guest'):
-            import json
-            value = json.dumps(login_server_instance())
-            st.html("<script>document.cookie='football_guest='+VALUE+'; Path=/; SameSite=Lax';</script>".replace('VALUE', value), unsafe_allow_javascript=True)
+            login_storage_component(
+                data={'guest': login_server_instance()},
+                default={'ticket': None, 'guest': None, 'error': ''},
+                key='guest_storage_write',
+                on_ticket_change=lambda: None,
+            )
     user=st.session_state.get('login_user')
     if not user:return
     from src.backend.core.vote_token import issue_ticket
@@ -151,9 +220,9 @@ def persist_login():
     if not ticket:
         ticket=login_server_instance()+':'+issue_ticket(user['user_id'])
         st.session_state['_login_ticket']=ticket
-    stored=login_storage_component(data={'ticket':ticket},default={'ticket':None,'error':''},key='login_storage_write',on_ticket_change=lambda:None)
+    stored=login_storage_component(data={'ticket':ticket},default={'ticket':None,'guest':None,'error':''},key='login_storage_write',on_ticket_change=lambda:None)
     if stored.error:
-        st.error('로그인 쿠키를 저장할 수 없습니다. 이 사이트의 쿠키를 허용한 뒤 다시 시도해주세요.')
+        st.error('브라우저 쿠키 및 저장소를 사용할 수 없습니다. 사이트 쿠키/저장소 허용 후 다시 시도해주세요.')
         st.stop()
     if stored.ticket != ticket:
         st.stop()
