@@ -12,6 +12,7 @@ from common.api import get_fixtures, get_top_players, clear_api_cache, show_matc
 from src.backend.database.db import DATABASE_URL, SQL_DIR
 from common.style import hide_sidebar
 from src.backend.logic.comments import show_comments
+from common.style import load_css
 
 st.set_page_config(
     page_title="축구 승부 예측 서비스",
@@ -19,14 +20,12 @@ st.set_page_config(
     layout="wide"
 )
 
+# [추가] CSS 불러오기
+load_css("league.css")
+load_css("comments.css")
+
 show_header(show_monitor=False) # 상단 바
 hide_sidebar() # 사이드바 숨김
-
-
-# ----------------------------------------------------------------------
-# [수정] 페이지 스타일 → src/frontend/styles/league.css 파일로 분리
-# ----------------------------------------------------------------------
-CSS_PATH = Path(__file__).resolve().parents[1] / "styles" / "league.css"
 
 
 def load_page_css(css_path):
@@ -34,9 +33,6 @@ def load_page_css(css_path):
     if css_path.exists():
         css = css_path.read_text(encoding="utf-8")
         st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
-
-
-load_page_css(CSS_PATH)
 
 
 def season_label(today=None):
@@ -183,7 +179,7 @@ def show_standings():
     with side_col:
         show_top_players()
         st.write("")  # 간격
-        with st.container(border=True):
+        with st.container():
             # [추가] 프리미어리그 공용 댓글
             show_comments(
                 target_type="league",

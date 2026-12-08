@@ -94,7 +94,8 @@
     background-color: #171f26 !important;
     border: 1px solid #29353c !important;
     border-radius: 14px !important;
-    padding: 16px !important;
+    padding: 12px !important; /* 내부 여백 축소 */
+    margin: 0 !important;
 }
 
 /* 댓글 카드 배경 */
@@ -104,3 +105,12 @@
     border-radius: 10px !important;
 }
 
+/*!* 댓글 작성 영역 *!*/
+/*[class*="st-key-comments_form_"] {*/
+/*    padding: 12px !important;*/
+/*}*/
+
+/*!* 댓글 입력창 *!*/
+/*[class*="st-key-comments_panel_"] textarea {*/
+/*    width: 100% !important;*/
+/*}*/
