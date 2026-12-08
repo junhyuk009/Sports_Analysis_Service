@@ -7,7 +7,10 @@ AI 검색 FastAPI 라우터
 """
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Query, status
+
+KST = ZoneInfo("Asia/Seoul")
 
 try:
     import psycopg
@@ -100,12 +103,15 @@ def get_search_history_from_db(user_id: str, limit: int = 9) -> list:
             if q_key in seen_questions:
                 continue
             seen_questions.add(q_key)
+            ts = r[4]
+            if ts is not None and getattr(ts, "tzinfo", None) is not None:
+                ts = ts.astimezone(KST)
             deduped.append({
                 "search_id": str(r[0]),
                 "user_id": str(r[1]) if r[1] else None,
                 "question": r[2],
                 "answer": r[3],
-                "created_at": r[4].strftime("%Y-%m-%d %H:%M:%S") if r[4] else None
+                "created_at": ts.strftime("%Y-%m-%d %H:%M:%S") if ts else None
             })
             if len(deduped) >= limit:
                 break
