@@ -1,6 +1,7 @@
 # 세션(비활동시간)만료 - 자동 로그아웃
 import time
 import secrets
+import os
 import streamlit as st
 
 
@@ -14,10 +15,15 @@ WARNING_TIME = 60
 @st.cache_resource
 def login_server_instance():
     """A fresh UI process must not restore cookies from a previous run."""
-    return secrets.token_urlsafe(24)
+    # Resource-cache invalidation / code reload is not a server restart.
+    # Keep the identifier stable for this OS process even if Streamlit clears
+    # its caches. A newly launched process receives a fresh identifier.
+    return os.environ.setdefault(
+        f'FOOTBALL_UI_INSTANCE_{os.getpid()}', secrets.token_urlsafe(24)
+    )
 
 def clear_login_cookie():
-    st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
+    st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
 
 
 def reset_previous_server_session():
@@ -43,30 +49,21 @@ def redirect_to_login():
 
 
 def watch_server_restart():
-    # A disconnected Streamlit tab can keep its old DOM without running Python.
-    # Watch only local health; no Goal API or database calls are made here.
+    import json
+    instance = json.dumps(login_server_instance())
     st.html('''<script>
-    if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-        && !window.__footballRestartWatcher) {
-      window.__footballRestartWatcher = {disconnected:false, checking:false};
-      window.setInterval(async () => {
-        const state = window.__footballRestartWatcher;
-        if (state.checking) return;
-        state.checking = true;
-        try {
-          const response = await fetch('/_stcore/health', {
-            cache:'no-store', signal:AbortSignal.timeout(1500)
-          });
-          if (!response.ok) throw new Error('not ready');
-          if (state.disconnected) {
-            document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
-            window.location.replace('/?restart=1');
-          }
-        } catch (_) { state.disconnected = true; }
-        finally { state.checking = false; }
-      }, 2000);
-    }
-    </script>''', unsafe_allow_javascript=True)
+    try {
+      const current = INSTANCE;
+      const previous = sessionStorage.getItem('football_server_instance');
+      sessionStorage.setItem('football_server_instance', current);
+      if (previous && previous !== current) {
+        document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
+        document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';
+        window.location.replace('/?restart=1');
+      }
+    } catch (_) {}
+    </script>'''.replace('INSTANCE', instance), unsafe_allow_javascript=True)
+
 
 def restore_login():
     if st.session_state.get('_explicit_logout'):
@@ -104,6 +101,13 @@ def persist_login():
     watch_server_restart()
     reset_previous_server_session()
     restore_login()
+    if not st.session_state.get('login_user'):
+        if st.context.cookies.get('football_guest') == login_server_instance():
+            st.session_state.guest = True
+        if st.session_state.get('guest'):
+            import json
+            value = json.dumps(login_server_instance())
+            st.html("<script>document.cookie='football_guest='+VALUE+'; Path=/; SameSite=Lax';</script>".replace('VALUE', value), unsafe_allow_javascript=True)
     user=st.session_state.get('login_user')
     if not user:return
     from src.backend.core.vote_token import issue_ticket
