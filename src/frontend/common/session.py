@@ -23,7 +23,7 @@ def login_server_instance():
     )
 
 def clear_login_cookie():
-    st.html("""<script>document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
+    st.html("""<script>sessionStorage.removeItem('football_login_ticket');sessionStorage.removeItem('football_restore_attempt');document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';</script>""",unsafe_allow_javascript=True)
 
 
 def reset_previous_server_session():
@@ -41,10 +41,22 @@ def redirect_to_login():
     """Replace the old tab URL as well as the Streamlit page/session."""
     st.session_state.clear()
     st.session_state['_explicit_logout'] = True
-    clear_login_cookie()
+    import json
     st.html('''<script>
-      window.location.replace('/');
-    </script>''', unsafe_allow_javascript=True)
+      const instance = INSTANCE;
+      const saved = sessionStorage.getItem('football_login_ticket');
+      const attempted = sessionStorage.getItem('football_restore_attempt');
+      if (saved && saved.startsWith(instance+':') && attempted !== saved) {
+        sessionStorage.setItem('football_restore_attempt', saved);
+        document.cookie='football_login='+saved+'; Path=/; Max-Age=600; SameSite=Lax';
+        window.location.reload();
+      } else {
+        sessionStorage.removeItem('football_login_ticket');
+        sessionStorage.removeItem('football_restore_attempt');
+        document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
+        window.location.replace('/');
+      }
+    </script>'''.replace('INSTANCE', json.dumps(login_server_instance())), unsafe_allow_javascript=True)
     st.stop()
 
 
@@ -57,6 +69,8 @@ def watch_server_restart():
       const previous = sessionStorage.getItem('football_server_instance');
       sessionStorage.setItem('football_server_instance', current);
       if (previous && previous !== current) {
+        sessionStorage.removeItem('football_login_ticket');
+        sessionStorage.removeItem('football_restore_attempt');
         document.cookie='football_login=; Path=/; Max-Age=0; SameSite=Lax';
         document.cookie='football_guest=; Path=/; Max-Age=0; SameSite=Lax';
         window.location.replace('/?restart=1');
@@ -113,7 +127,12 @@ def persist_login():
     from src.backend.core.vote_token import issue_ticket
     import json
     token=json.dumps(login_server_instance()+':'+issue_ticket(user['user_id']))
-    st.html("""<script>document.cookie='football_login='+TOKEN+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');</script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
+    st.html("""<script>
+    const ticket = TOKEN;
+    sessionStorage.setItem('football_login_ticket',ticket);
+    sessionStorage.removeItem('football_restore_attempt');
+    document.cookie='football_login='+ticket+'; Path=/; Max-Age=600; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+    </script>""".replace('TOKEN',token),unsafe_allow_javascript=True)
 
 
 def init_session_timer():
