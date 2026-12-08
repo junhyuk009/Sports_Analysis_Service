@@ -1,4 +1,5 @@
 # 세션(비활동시간)만료 - 자동 로그아웃
+import json
 import time
 import secrets
 import os
@@ -37,6 +38,9 @@ def clear_login_cookie():
         try {
           localStorage.removeItem('football_login_ticket');
           localStorage.removeItem('football_guest_instance');
+        } catch (_) {}
+        try {
+          window.__tlStorageSent = {};
         } catch (_) {}
         try {
           const tail = location.protocol === 'https:' ? '; SameSite=None; Secure' : '; SameSite=Lax';
@@ -86,6 +90,7 @@ login_storage_component = st.components.v2.component(
         return item ? decodeURIComponent(item.slice(prefix.length)) : '';
       };
 
+      const mode = component.data?.mode || 'read';
       const wantTicket = component.data?.ticket || '';
       const wantGuest = component.data?.guest || '';
 
@@ -133,11 +138,28 @@ login_storage_component = st.components.v2.component(
       if (wantTicket && ticket !== wantTicket) {
         error = 'storage_blocked';
       }
-      component.setStateValue('error', error);
-      component.setStateValue('guest', guest);
-      component.setStateValue('ticket', ticket);
+      const payload = JSON.stringify({ ticket, guest, error });
+      const sentKey = mode + '|' + wantTicket + '|' + wantGuest;
+      window.__tlStorageSent = window.__tlStorageSent || {};
+      if (window.__tlStorageSent[sentKey] === payload) {
+        return;
+      }
+      window.__tlStorageSent[sentKey] = payload;
+      component.setStateValue('payload', payload);
     }""",
 )
+
+
+def _parse_storage_payload(raw):
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return raw
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
 
 
 def watch_server_restart():
@@ -172,18 +194,19 @@ def restore_login():
     token=unquote(st.context.cookies.get('football_login') or '')
     if not token:
         stored = login_storage_component(
-            default={'ticket': None, 'guest': None, 'error': ''},
+            data={'mode': 'read'},
+            default={'payload': None},
             key='login_storage_read',
-            on_ticket_change=lambda: None,
-            on_guest_change=lambda: None,
-            on_error_change=lambda: None,
+            on_payload_change=lambda: None,
         )
-        token = stored.ticket
-        if token is None:
+        payload = _parse_storage_payload(getattr(stored, 'payload', None))
+        if payload is None:
             st.stop()  # Wait for browser storage before deciding the user is logged out.
+        token = payload.get('ticket') or ''
         if not token:
-            if getattr(stored, 'guest', None) == login_server_instance():
+            if payload.get('guest') == login_server_instance():
                 st.session_state.guest = True
+                st.session_state['_persisted_guest'] = login_server_instance()
             return False
     instance, separator, token = token.partition(':')
     if not separator or instance != login_server_instance():
@@ -202,7 +225,9 @@ def restore_login():
         clear_login_cookie();return False
     except psycopg.Error:
         return False
-    st.session_state['_login_ticket']=instance+':'+token
+    full_ticket=instance+':'+token
+    st.session_state['_login_ticket']=full_ticket
+    st.session_state['_persisted_ticket']=full_ticket
     st.session_state.login_user={'user_id':str(user[0]),'username':user[1],'nickname':user[2]}
     st.session_state.nickname=user[2]
     st.session_state.my_team_external_id=user[3]
@@ -215,17 +240,20 @@ def persist_login():
     reset_previous_server_session()
     restore_login()
     if not st.session_state.get('login_user'):
-        if st.context.cookies.get('football_guest') == login_server_instance():
+        instance = login_server_instance()
+        if st.context.cookies.get('football_guest') == instance:
             st.session_state.guest = True
-        if st.session_state.get('guest'):
-            login_storage_component(
-                data={'guest': login_server_instance()},
-                default={'ticket': None, 'guest': None, 'error': ''},
+            st.session_state['_persisted_guest'] = instance
+        if st.session_state.get('guest') and st.session_state.get('_persisted_guest') != instance:
+            stored = login_storage_component(
+                data={'mode': 'write_guest', 'guest': instance},
+                default={'payload': None},
                 key='guest_storage_write',
-                on_ticket_change=lambda: None,
-                on_guest_change=lambda: None,
-                on_error_change=lambda: None,
+                on_payload_change=lambda: None,
             )
+            payload = _parse_storage_payload(getattr(stored, 'payload', None))
+            if payload and payload.get('guest') == instance:
+                st.session_state['_persisted_guest'] = instance
     user=st.session_state.get('login_user')
     if not user:return
     from src.backend.core.vote_token import issue_ticket
@@ -233,19 +261,23 @@ def persist_login():
     if not ticket:
         ticket=login_server_instance()+':'+issue_ticket(user['user_id'])
         st.session_state['_login_ticket']=ticket
+    if st.session_state.get('_persisted_ticket') == ticket:
+        return
     stored=login_storage_component(
-        data={'ticket':ticket},
-        default={'ticket':None,'guest':None,'error':''},
+        data={'mode': 'write', 'ticket': ticket},
+        default={'payload': None},
         key='login_storage_write',
-        on_ticket_change=lambda:None,
-        on_guest_change=lambda:None,
-        on_error_change=lambda:None,
+        on_payload_change=lambda: None,
     )
-    if stored.error:
+    payload = _parse_storage_payload(getattr(stored, 'payload', None))
+    if payload is None:
+        st.stop()
+    if payload.get('error'):
         st.error('브라우저 쿠키 및 저장소를 사용할 수 없습니다. 사이트 쿠키/저장소 허용 후 다시 시도해주세요.')
         st.stop()
-    if stored.ticket != ticket:
+    if payload.get('ticket') != ticket:
         st.stop()
+    st.session_state['_persisted_ticket'] = ticket
 
 
 
@@ -279,6 +311,8 @@ def logout_user():
     """로그아웃 및 세션 초기화"""
 
     st.session_state.pop('_login_ticket', None)
+    st.session_state.pop('_persisted_ticket', None)
+    st.session_state.pop('_persisted_guest', None)
     st.session_state['_explicit_logout']=True
     clear_login_cookie()
     st.session_state.login_user = None
