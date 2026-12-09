@@ -40,9 +40,6 @@ def clear_login_cookie():
           localStorage.removeItem('football_guest_instance');
         } catch (_) {}
         try {
-          window.__tlStorageSent = {};
-        } catch (_) {}
-        try {
           const tail = location.protocol === 'https:' ? '; SameSite=None; Secure' : '; SameSite=Lax';
           document.cookie = 'football_login=; Path=/; Max-Age=0; SameSite=Lax';
           document.cookie = 'football_login=; Path=/; Max-Age=0' + tail;
@@ -139,12 +136,14 @@ login_storage_component = st.components.v2.component(
         error = 'storage_blocked';
       }
       const payload = JSON.stringify({ ticket, guest, error });
-      const sentKey = mode + '|' + wantTicket + '|' + wantGuest;
-      window.__tlStorageSent = window.__tlStorageSent || {};
-      if (window.__tlStorageSent[sentKey] === payload) {
+      const sentSig = mode + '|' + wantTicket + '|' + wantGuest + '|' + payload;
+      const host = component.parentElement;
+      if (host && host.__tlStorageSent === sentSig) {
         return;
       }
-      window.__tlStorageSent[sentKey] = payload;
+      if (host) {
+        host.__tlStorageSent = sentSig;
+      }
       component.setStateValue('payload', payload);
     }""",
 )
@@ -188,7 +187,7 @@ def restore_login():
     if st.session_state.get('_explicit_logout'):
         clear_login_cookie()
         return False
-    if st.session_state.get('login_user'):
+    if st.session_state.get('login_user') or st.session_state.get('guest'):
         return False
     from urllib.parse import unquote
     token=unquote(st.context.cookies.get('football_login') or '')
